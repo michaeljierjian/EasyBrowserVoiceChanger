@@ -67,3 +67,15 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
 body.dragging .drop-overlay { display: grid; }
 
 .empty { grid-column: 1 / -1; padding: 18px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); font-size: 13px; text-align: center; }
+
+/* trimmer */
+.wave {
+  position: relative; height: 132px; margin: 4px 0 12px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--surface-2); overflow: hidden;
+}
+.wave canvas { display: block; width: 100%; height: 100%; cursor: ew-resize; touch-action: none; }
+.trim-times { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.trim-times label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.trim-times input { width: 92px; }
+#trimHint { margin-top: 10px; }
+#trimHint:empty { display: none; }

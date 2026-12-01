@@ -141,9 +141,13 @@
       pad.append(hit);
       if (s.key) pad.append(el('span', { class: 'key' }, s.key));
       pad.append(el('button', {
-        class: 'icon-btn more', type: 'button', icon: ICON.more, title: 'Edit sound', 'aria-label': `Edit ${s.name}`,
+        class: 'icon-btn more', type: 'button', icon: ICON.more, title: 'Rename, trim or remove', 'aria-label': `Rename, trim or remove ${s.name}`,
         onclick: () => openSoundEditor(s.id),
       }));
+      pad.addEventListener('contextmenu', (e) => { // right-click = edit
+        e.preventDefault();
+        openSoundEditor(s.id);
+      });
       wrap.append(pad);
     });
     wrap.append(el('button', { class: 'pad add', type: 'button', onclick: () => $('soundFile').click() }, '+ Add sounds'));
@@ -541,38 +545,327 @@
   }
 
   const cleanName = (file) => file.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 40) || 'Sound';
-  const isAudioFile = (f) => (f.type && f.type.startsWith('audio/')) || /\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus)$/i.test(f.name);
+  // The file's type decides (".webm" can be audio or video); with no type, video extensions count as video.
+  const isVideoFile = (f) => (f.type ? f.type.startsWith('video/') : /\.(mp4|m4v|mov|mkv|avi|webm)$/i.test(f.name));
+  const isAudioFile = (f) => (f.type ? f.type.startsWith('audio/') : /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i.test(f.name));
+  const MAX_INPUT_MB = 300; // videos can be big; only the trimmed audio is kept
+  const MAX_CLIP_SECONDS = 60;
+  const fmtTime = (t) => {
+    const m = Math.floor(t / 60);
+    const sec = t - m * 60;
+    return `${m}:${sec < 10 ? '0' : ''}${sec.toFixed(2)}`;
+  };
 
-  async function addSoundFiles(fileList) {
+  /** Decode any audio file, or the audio track of a video (MP4, WebM…). */
+  const decodeFile = (bytes) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes);
+
+  /** Mono 16-bit WAV of [start, end] seconds, with tiny fades so the cut never clicks. */
+  function encodeWav(buffer, start, end) {
+    const rate = buffer.sampleRate;
+    const s0 = Math.max(0, Math.floor(start * rate));
+    const s1 = Math.min(buffer.length, Math.floor(end * rate));
+    const n = Math.max(0, s1 - s0);
+    const channels = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+    const fade = Math.min(Math.floor(rate * 0.005), Math.floor(n / 2));
+    const out = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(out);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      let x = 0;
+      for (const ch of channels) x += ch[s0 + i];
+      x /= channels.length;
+      if (i < fade) x *= i / fade;
+      else if (i >= n - fade) x *= (n - 1 - i) / fade;
+      v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 0x7fff, true);
+    }
+    return out;
+  }
+
+  /* ---------- trimmer dialog ---------- */
+
+  const TRIM_PAD = 10; // px of breathing room so the handles at the very ends stay visible
+  let trim = null; // { buffer, start, end, keepable, resolve, result, peaks, play }
+
+  function openTrimmer({ title, name, buffer, keepable = false, saveLabel = 'Add sound', queue = '' }) {
+    return new Promise((resolve) => {
+      const dur = buffer.duration;
+      trim = { buffer, start: 0, end: Math.min(dur, MAX_CLIP_SECONDS), keepable, resolve, result: null, peaks: null, play: null };
+      $('trimTitle').textContent = title;
+      $('trimName').value = name;
+      $('trimSaveBtn').textContent = saveLabel;
+      $('trimQueue').textContent = queue;
+      $('trimCancelBtn').textContent = queue ? 'Skip' : 'Cancel';
+      for (const id of ['trimStart', 'trimEnd']) $(id).max = dur.toFixed(2);
+      $('trimDlg').showModal();
+      updateTrim();
+    });
+  }
+
+  /** True when the whole original file is kept and it can be stored as-is (no re-encoding). */
+  const trimKeepsOriginal = () => trim.keepable && trim.start <= 0.005 && trim.end >= trim.buffer.duration - 0.005;
+
+  function updateTrim() {
+    const t = trim;
+    const len = t.end - t.start;
+    if (document.activeElement !== $('trimStart')) $('trimStart').value = t.start.toFixed(2);
+    if (document.activeElement !== $('trimEnd')) $('trimEnd').value = t.end.toFixed(2);
+    $('trimLength').textContent = `${fmtTime(len)} of ${fmtTime(t.buffer.duration)}`;
+    const tooLong = len > MAX_CLIP_SECONDS + 0.005 && !trimKeepsOriginal();
+    let hint = 'Drag the handles (or type times) to keep only part of the sound.';
+    if (tooLong) hint = `Pick ${MAX_CLIP_SECONDS} seconds or less to save it.`;
+    else if (t.buffer.duration > MAX_CLIP_SECONDS && t.start === 0 && Math.abs(t.end - MAX_CLIP_SECONDS) < 0.005) {
+      hint = `This is longer than ${MAX_CLIP_SECONDS} seconds, so the first ${MAX_CLIP_SECONDS} are selected. Drag to pick a different part.`;
+    }
+    $('trimHint').textContent = hint;
+    $('trimHint').classList.toggle('warn', tooLong);
+    $('trimSaveBtn').disabled = tooLong || len < 0.05;
+    drawWave();
+  }
+
+  function drawWave() {
+    const canvas = $('trimCanvas');
+    const t = trim;
+    if (!t || !canvas.clientWidth) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const PAD = TRIM_PAD;
+    const iw = Math.max(1, w - PAD * 2);
+    if (!t.peaks || t.peaks.length !== iw) {
+      // max level per pixel column, across channels
+      const peaks = new Float32Array(iw);
+      const per = t.buffer.length / iw;
+      for (let c = 0; c < t.buffer.numberOfChannels; c++) {
+        const d = t.buffer.getChannelData(c);
+        for (let x = 0; x < iw; x++) {
+          const a = Math.floor(x * per);
+          const b = Math.min(d.length, Math.floor((x + 1) * per));
+          const stride = Math.max(1, Math.floor((b - a) / 200)); // sample long columns sparsely
+          let m = peaks[x];
+          for (let i = a; i < b; i += stride) { const v = Math.abs(d[i]); if (v > m) m = v; }
+          peaks[x] = m;
+        }
+      }
+      let top = 0;
+      for (const p of peaks) top = Math.max(top, p);
+      if (top > 0) for (let x = 0; x < iw; x++) peaks[x] /= top;
+      t.peaks = peaks;
+    }
+    const css = getComputedStyle(document.documentElement);
+    const accent = css.getPropertyValue('--accent').trim();
+    const dim = css.getPropertyValue('--border-strong').trim();
+    const text = css.getPropertyValue('--text').trim();
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const dur = t.buffer.duration;
+    const sx = PAD + (t.start / dur) * iw;
+    const ex = PAD + (t.end / dur) * iw;
+    const mid = h / 2;
+    for (let i = 0; i < iw; i++) {
+      const x = PAD + i;
+      const amp = Math.max(1, t.peaks[i] * (h / 2 - 10));
+      g.fillStyle = x >= sx && x <= ex ? accent : dim;
+      g.fillRect(x, mid - amp, 1, amp * 2);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(0, 0, sx, h);
+    g.fillRect(ex, 0, w - ex, h);
+    for (const x of [sx, ex]) {
+      g.fillStyle = accent;
+      g.fillRect(Math.round(x) - 1, 0, 2, h);
+      g.beginPath();
+      g.roundRect(Math.round(x) - 6, mid - 14, 12, 28, 4);
+      g.fill();
+    }
+    if (t.play) {
+      const px = PAD + ((t.play.offset + (t.play.ctx.currentTime - t.play.at)) / dur) * iw;
+      g.fillStyle = text;
+      g.fillRect(Math.round(px), 0, 1, h);
+    }
+  }
+
+  function stopTrimPlay() {
+    if (!trim || !trim.play) return;
+    try { trim.play.src.stop(); } catch (_) { /* done */ }
+    cancelAnimationFrame(trim.play.raf);
+    trim.play = null;
+    $('trimPlayBtn').textContent = 'Play';
+    drawWave();
+  }
+
+  async function toggleTrimPlay() {
+    if (!trim) return;
+    if (trim.play) return stopTrimPlay();
+    if (!preview) preview = { ctx: E.createContext(), sources: new Set() };
+    const ctx = preview.ctx;
+    await ctx.resume();
+    const src = ctx.createBufferSource();
+    src.buffer = trim.buffer;
+    src.connect(ctx.destination);
+    const play = { src, ctx, at: ctx.currentTime, offset: trim.start, raf: 0 };
+    src.onended = () => { if (trim && trim.play === play) stopTrimPlay(); };
+    src.start(0, trim.start, trim.end - trim.start);
+    trim.play = play;
+    $('trimPlayBtn').textContent = 'Stop';
+    const loop = () => {
+      if (!trim || trim.play !== play) return;
+      drawWave();
+      play.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }
+
+  function bindTrimmer() {
+    const canvas = $('trimCanvas');
+    let dragging = null;
+    const timeAt = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - r.left - TRIM_PAD) / (r.width - TRIM_PAD * 2))) * trim.buffer.duration;
+    };
+    const setEdge = (edge, time) => {
+      const minLen = 0.05;
+      if (edge === 'start') trim.start = Math.max(0, Math.min(time, trim.end - minLen));
+      else trim.end = Math.min(trim.buffer.duration, Math.max(time, trim.start + minLen));
+      stopTrimPlay();
+      updateTrim();
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!trim) return;
+      const time = timeAt(e);
+      dragging = Math.abs(time - trim.start) <= Math.abs(time - trim.end) ? 'start' : 'end';
+      canvas.setPointerCapture(e.pointerId);
+      setEdge(dragging, time);
+    });
+    canvas.addEventListener('pointermove', (e) => { if (dragging && trim) setEdge(dragging, timeAt(e)); });
+    const end = () => { dragging = null; };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+
+    for (const [id, edge] of [['trimStart', 'start'], ['trimEnd', 'end']]) {
+      $(id).addEventListener('change', (e) => {
+        const v = Number(e.target.value);
+        if (trim && Number.isFinite(v)) setEdge(edge, v);
+      });
+    }
+    $('trimAllBtn').addEventListener('click', () => {
+      trim.start = 0;
+      trim.end = trim.buffer.duration;
+      stopTrimPlay();
+      updateTrim();
+    });
+    $('trimPlayBtn').addEventListener('click', toggleTrimPlay);
+    $('trimForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if ($('trimSaveBtn').disabled) return;
+      trim.result = { name: $('trimName').value.trim().slice(0, 40), start: trim.start, end: trim.end, keepOriginal: trimKeepsOriginal() };
+      $('trimDlg').close();
+    });
+    $('trimDlg').addEventListener('close', () => {
+      if (!trim) return;
+      stopTrimPlay();
+      const { resolve, result } = trim;
+      trim = null;
+      resolve(result);
+    });
+    window.addEventListener('resize', () => { if (trim) drawWave(); });
+  }
+
+  /* ---------- adding & trimming sounds ---------- */
+
+  async function appendSound(entry) {
+    const r = await E.store.get('sounds');
+    await E.store.set({ sounds: [...(Array.isArray(r.sounds) ? r.sounds : []), entry] });
+  }
+
+  /** Add files one at a time; files dropped while the trimmer is open wait their turn. */
+  let addQueue = Promise.resolve();
+  function addSoundFiles(fileList) {
     const files = [...fileList];
-    if (!files.length) return;
-    const list = [...sounds];
+    addQueue = addQueue.then(() => addSoundFilesNow(files)).catch((err) => toast(errText(err)));
+    return addQueue;
+  }
+
+  async function addSoundFilesNow(fileList) {
+    const files = [...fileList].filter((f) => {
+      if (isAudioFile(f) || isVideoFile(f)) return true;
+      toast(`“${f.name}” isn't an audio or video file.`);
+      return false;
+    });
     let added = 0;
-    for (const f of files) {
-      if (!isAudioFile(f)) {
-        toast(`“${f.name}” isn't an audio file.`);
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const video = isVideoFile(f);
+      if (f.size > MAX_INPUT_MB * 1024 * 1024) {
+        toast(`“${f.name}” is too big (max ${MAX_INPUT_MB} MB).`);
         continue;
       }
-      if (f.size > MAX_SOUND_MB * 1024 * 1024) {
-        toast(`“${f.name}” is too big (max ${MAX_SOUND_MB} MB). Try a shorter clip.`);
-        continue;
-      }
-      const buf = await f.arrayBuffer();
+      if (video || f.size > 20 * 1024 * 1024) toast(`Reading “${f.name}”…`);
+      const bytes = await f.arrayBuffer();
+      let buffer;
       try {
-        await new OfflineAudioContext(1, 1, 44100).decodeAudioData(buf.slice(0));
+        buffer = await decodeFile(bytes.slice(0));
       } catch (_) {
-        toast(`Couldn't read “${f.name}”.`);
+        toast(video ? `Couldn't find any audio in “${f.name}”. MP4 and WebM work best.` : `Couldn't read “${f.name}”.`);
         continue;
       }
+      const result = await openTrimmer({
+        title: video ? 'Add sound from video' : 'Add sound',
+        name: cleanName(f.name),
+        buffer,
+        keepable: !video && f.size <= MAX_SOUND_MB * 1024 * 1024,
+        queue: files.length > 1 ? `${i + 1} of ${files.length}` : '',
+      });
+      if (!result) continue;
+      const data = result.keepOriginal
+        ? { mime: f.type || 'audio/mpeg', data: E.bufferToBase64(bytes) }
+        : { mime: 'audio/wav', data: E.bufferToBase64(encodeWav(buffer, result.start, result.end)) };
       const id = E.uid('s');
-      await E.store.set({ [`sound:${id}`]: { mime: f.type || 'audio/mpeg', data: E.bufferToBase64(buf) } });
-      list.push({ id, name: cleanName(f.name), volume: 1, key: '' });
+      await E.store.set({ [`sound:${id}`]: data });
+      await appendSound({ id, name: result.name || cleanName(f.name), volume: 1, key: '' });
       added++;
     }
-    if (added) {
-      await E.store.set({ sounds: list });
-      toast(`Added ${added} sound${added > 1 ? 's' : ''}.`);
+    if (added) toast(`Added ${added} sound${added > 1 ? 's' : ''}.`);
+  }
+
+  /** Re-trim a sound that's already on the soundboard. */
+  async function trimExistingSound(id) {
+    const s = sounds.find((x) => x.id === id);
+    if (!s) return;
+    $('soundDlg').close();
+    let buffer;
+    try {
+      buffer = await decodeFile(await E.loadSoundData(id));
+    } catch (_) {
+      return toast("Couldn't read that sound.");
     }
+    const result = await openTrimmer({ title: 'Trim sound', name: s.name, buffer, saveLabel: 'Save' });
+    if (!result) return;
+    const name = result.name || s.name;
+    const whole = result.start <= 0.005 && result.end >= buffer.duration - 0.005;
+    if (whole) {
+      await E.store.set({ sounds: sounds.map((x) => (x.id === id ? { ...x, name } : x)) });
+      return;
+    }
+    // New id, so tabs that cached the old audio fetch the new version.
+    const newId = E.uid('s');
+    await E.store.set({ [`sound:${newId}`]: { mime: 'audio/wav', data: E.bufferToBase64(encodeWav(buffer, result.start, result.end)) } });
+    const r = await E.store.get('sounds');
+    const list = (Array.isArray(r.sounds) ? r.sounds : sounds).map((x) => (x.id === id ? { ...x, id: newId, name } : x));
+    await E.store.set({ sounds: list });
+    await E.store.remove(`sound:${id}`);
+    if (live.ctx) E.forgetSound(live.ctx, id);
+    if (preview) E.forgetSound(preview.ctx, id);
+    toast(`Trimmed “${name}”.`);
   }
 
   function openSoundEditor(id) {
@@ -605,12 +898,13 @@
   async function deleteSound() {
     const id = editingSoundId;
     const s = sounds.find((x) => x.id === id);
-    if (!s || !confirm(`Delete “${s.name}”?`)) return;
+    if (!s || !confirm(`Remove “${s.name}” from the soundboard?`)) return;
     $('soundDlg').close();
     await E.store.set({ sounds: sounds.filter((x) => x.id !== id) });
     await E.store.remove(`sound:${id}`);
     if (live.ctx) E.forgetSound(live.ctx, id);
     if (preview) E.forgetSound(preview.ctx, id);
+    toast(`Removed “${s.name}”.`);
   }
 
   /* ================= voice editor ================= */
@@ -871,6 +1165,8 @@
     });
     $('deleteSoundBtn').addEventListener('click', deleteSound);
     $('previewSoundBtn').addEventListener('click', () => previewSound(editingSoundId));
+    $('trimSoundBtn').addEventListener('click', () => trimExistingSound(editingSoundId));
+    bindTrimmer();
 
     // dialogs: [data-close] buttons
     for (const b of document.querySelectorAll('[data-close]')) {
@@ -963,7 +1259,7 @@
   }
 
   // Exposed for automated tests only.
-  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode };
+  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile };
 
   init();
 })();

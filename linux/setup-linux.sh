@@ -7,11 +7,19 @@
 #   VoiceChanger Music           → send Spotify (or anything) here
 #   VoiceChanger Music In        → pick this as "Music" in the Studio
 #
-# Usage: bash setup-linux.sh [install|uninstall|status|temp|spotify|spotify-off]
+# It also installs a tiny background helper (a systemd user service): whenever the
+# voice changer isn't running, your real mic is plugged straight into VoiceChanger Mic,
+# so your apps still hear you (normal voice) after you close the voice changer.
+#
+# Usage: bash setup-linux.sh [install|uninstall|status|temp|spotify|spotify-off|fallback on|fallback off]
 set -euo pipefail
+export LC_ALL=C # we read pactl's output, so keep it in English
 
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/pipewire.conf.d"
 CONF_FILE="$CONF_DIR/90-ebvc-virtual-devices.conf"
+APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/ebvc"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+UNIT="ebvc-mic-fallback.service"
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*" >&2; }
@@ -100,6 +108,11 @@ cmd_status() {
     echo "  • VoiceChanger Mic             ← use as the microphone in your apps"
     echo "  • VoiceChanger Music           ← send Spotify here (bash $0 spotify)"
     echo "  • VoiceChanger Music In        ← set as 'Music' in the Studio"
+    if systemctl --user is-active --quiet "$UNIT" 2>/dev/null; then
+      echo "  • Normal-mic fallback: on      (your real mic feeds VoiceChanger Mic while the voice changer is closed)"
+    else
+      echo "  • Normal-mic fallback: off     (turn on with: bash $0 fallback on)"
+    fi
   elif [ "$found" -gt 0 ]; then
     warn "Some virtual devices are missing ($found/4). Try: bash $0 install"
     return 1
@@ -116,11 +129,15 @@ cmd_install() {
   say "Wrote $CONF_FILE"
   say "Restarting PipeWire (your audio will blip for a second)…"
   restart_pipewire
+  fallback_on || warn "Couldn't set up the normal-mic fallback (needs systemd). Everything else works."
   cmd_status || true
 }
 
 cmd_uninstall() {
-  rm -f "$CONF_FILE"
+  fallback_off >/dev/null 2>&1 || true
+  rm -f "${APP_DIR:?}/setup-linux.sh"
+  rmdir "${APP_DIR:?}" 2>/dev/null || true
+  rm -f "${CONF_FILE:?}"
   if command -v pactl >/dev/null 2>&1; then
     # Remove any temporary devices too.
     pactl list short modules | awk '/ebvc_/{print $1}' | while read -r id; do pactl unload-module "$id" || true; done
@@ -166,6 +183,120 @@ cmd_spotify_off() {
   say "✓ Spotify is back on your normal speakers/headphones."
 }
 
+# ---------- normal-mic fallback ----------
+# While nothing (i.e. the voice changer) is playing into VoiceChanger (voice output),
+# a loopback carries your real mic into it, so VoiceChanger Mic never goes silent.
+
+fallback_modules() {
+  pactl list short modules 2>/dev/null | awk '/ebvc_fallback/ { print $1 }' || true
+}
+
+# Is anything other than our own fallback actively playing into the voice sink?
+voice_changer_running() {
+  local sink owners
+  sink="$(pactl list short sinks 2>/dev/null | awk '$2 == "ebvc_voice_sink" { print $1 }' || true)"
+  [ -n "$sink" ] || return 1
+  owners=" $(fallback_modules | tr '\n' ' ') "
+  pactl list sink-inputs 2>/dev/null | awk -v sink="$sink" -v owners="$owners" '
+    function done_block() { if (s == sink && corked == "no" && !ours) found = 1 }
+    /^Sink Input #/ { done_block(); s = ""; corked = ""; ours = 0 }
+    /^[ \t]+Sink: / { s = $2 }
+    /^[ \t]+Corked: / { corked = $2 }
+    /^[ \t]+Owner Module: / { if (index(owners, " " $3 " ")) ours = 1 }
+    /ebvc_fallback/ { ours = 1 }
+    END { done_block(); exit found ? 0 : 1 }'
+}
+
+# The real microphone: the default input, unless that's one of ours or a monitor.
+real_source() {
+  local def
+  def="$(pactl get-default-source 2>/dev/null || true)"
+  case "$def" in
+    "" | ebvc_* | *.monitor) pactl list short sources 2>/dev/null | awk '$2 !~ /^ebvc_|\.monitor$/ { print $2; exit }' || true ;;
+    *) echo "$def" ;;
+  esac
+}
+
+fallback_update() {
+  local mods src m
+  mods="$(fallback_modules)"
+  if voice_changer_running; then
+    for m in $mods; do pactl unload-module "$m" 2>/dev/null || true; done
+    return 0
+  fi
+  src="$(real_source)"
+  if [ -n "$mods" ]; then
+    # Already linked to the right mic? Then nothing to do.
+    if pactl list short modules 2>/dev/null | grep 'ebvc_fallback' | grep -qF "source=$src "; then return 0; fi
+    for m in $mods; do pactl unload-module "$m" 2>/dev/null || true; done
+  fi
+  [ -n "$src" ] || return 0
+  pactl load-module module-loopback "source=$src" sink=ebvc_voice_sink latency_msec=30 \
+    source_dont_move=true sink_dont_move=true \
+    sink_input_properties=media.name=ebvc_fallback source_output_properties=media.name=ebvc_fallback >/dev/null 2>&1 || true
+}
+
+# Runs in the background (systemd user service). Reacts to audio changes instantly.
+cmd_watch() {
+  need_pactl
+  trap 'for m in $(fallback_modules); do pactl unload-module "$m" 2>/dev/null || true; done' EXIT
+  trap 'exit 0' INT TERM
+  { echo start; pactl subscribe; } | while read -r line; do
+    case "$line" in
+      start | *sink-input* | *"on source "* | *"on server"*)
+        while read -r -t 0.3 _; do :; done # let a burst of events settle
+        fallback_update
+        ;;
+    esac
+  done
+}
+
+fallback_on() {
+  command -v systemctl >/dev/null 2>&1 || return 1
+  local self
+  self="$(readlink -f "$0")"
+  mkdir -p "$APP_DIR" "$UNIT_DIR"
+  [ "$self" = "$APP_DIR/setup-linux.sh" ] || cp -f "$self" "$APP_DIR/setup-linux.sh"
+  cat >"$UNIT_DIR/$UNIT" <<EOF
+[Unit]
+Description=Easy Browser Voice Changer: keep VoiceChanger Mic working (real mic) while the voice changer is closed
+After=pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/bin/env bash "$APP_DIR/setup-linux.sh" watch
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable "$UNIT" >/dev/null 2>&1
+  systemctl --user restart "$UNIT"
+  say "✓ Normal-mic fallback is on: closing the voice changer no longer leaves VoiceChanger Mic silent."
+}
+
+fallback_off() {
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
+    rm -f "${UNIT_DIR:?}/${UNIT:?}"
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+  fi
+  if command -v pactl >/dev/null 2>&1; then
+    for m in $(fallback_modules); do pactl unload-module "$m" 2>/dev/null || true; done
+  fi
+  say "✓ Normal-mic fallback is off: VoiceChanger Mic is silent while the voice changer is closed."
+}
+
+cmd_fallback() {
+  case "${1:-}" in
+    on) need_pactl; fallback_on || die "This needs systemd (systemctl --user)." ;;
+    off) fallback_off ;;
+    *) die "Use: bash $0 fallback on   or   bash $0 fallback off" ;;
+  esac
+}
+
 case "${1:-install}" in
   install) cmd_install ;;
   uninstall | remove) cmd_uninstall ;;
@@ -173,8 +304,10 @@ case "${1:-install}" in
   temp) cmd_temp ;;
   spotify) cmd_spotify ;;
   spotify-off) cmd_spotify_off ;;
+  fallback) cmd_fallback "${2:-}" ;;
+  watch) cmd_watch ;;
   -h | --help | help)
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
     ;;
-  *) die "Unknown command: $1 (try: install, uninstall, status, temp, spotify, spotify-off)" ;;
+  *) die "Unknown command: $1 (try: install, uninstall, status, temp, spotify, spotify-off, fallback on|off)" ;;
 esac

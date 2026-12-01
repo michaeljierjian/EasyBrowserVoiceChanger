@@ -179,6 +179,9 @@ async function studioTests(browser, base, wav) {
   await page.click('label:has(#enabled)');
 
   await page.setInputFiles('#soundFile', wav);
+  await page.waitForSelector('#trimDlg[open]', { timeout: 5000 });
+  check('adding a file opens the trim window first', (await page.textContent('#trimTitle')) === 'Add sound');
+  await page.click('#trimSaveBtn');
   await page.waitForSelector('.pad[data-id]', { timeout: 5000 });
   check('adding a sound file creates a pad', (await page.locator('.pad[data-id]').count()) === 1);
   await page.click('.pad[data-id] .hit');
@@ -198,6 +201,118 @@ async function studioTests(browser, base, wav) {
   await page.keyboard.press('h');
   await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1, null, { timeout: 3000 });
   check('pressing the key plays the sound', true);
+
+  const soundInfo = (index) => page.evaluate(async (i) => {
+    const E = window.EBVC;
+    const { sounds } = await E.loadState();
+    const s = sounds[i];
+    const raw = await E.store.get(`sound:${s.id}`);
+    const buf = await E.studio.decodeFile(await E.loadSoundData(s.id));
+    const d = buf.getChannelData(0);
+    let sum = 0;
+    for (let k = 0; k < d.length; k++) sum += d[k] * d[k];
+    return { id: s.id, name: s.name, key: s.key, mime: raw[`sound:${s.id}`].mime, duration: buf.duration, rms: Math.sqrt(sum / d.length), count: sounds.length };
+  }, index);
+
+  // Crop a new file: drag the start handle to 1/3 (0.5 s of 1.5 s), type the end time.
+  await page.setInputFiles('#soundFile', wav);
+  await page.waitForSelector('#trimDlg[open]');
+  const box = await page.locator('#trimCanvas').boundingBox();
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const dragged = Number(await page.inputValue('#trimStart'));
+  check('dragging the waveform handle moves the start', Math.abs(dragged - 0.5) < 0.03, `start ${dragged}s`);
+  await page.fill('#trimStart', '0.5');
+  await page.press('#trimStart', 'Tab');
+  await page.fill('#trimEnd', '1');
+  await page.press('#trimEnd', 'Tab');
+  check('length readout follows the selection', (await page.textContent('#trimLength')).startsWith('0:00.50'), await page.textContent('#trimLength'));
+  await page.click('#trimPlayBtn');
+  await sleep(150);
+  check('Play previews the selection', (await page.textContent('#trimPlayBtn')) === 'Stop');
+  await page.fill('#trimName', 'Cropped');
+  await page.click('#trimSaveBtn');
+  await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 2);
+  const cropped = await soundInfo(1);
+  check('the saved sound is only the cropped part', Math.abs(cropped.duration - 0.5) < 0.02 && cropped.mime === 'audio/wav',
+    `${cropped.duration.toFixed(3)}s ${cropped.mime}`);
+
+  // Re-trim an existing sound (keeps its name and key).
+  await page.click('.pad[data-id] .more');
+  await page.click('#trimSoundBtn');
+  await page.waitForSelector('#trimDlg[open]');
+  check('existing sounds can be trimmed', (await page.textContent('#trimTitle')) === 'Trim sound');
+  await page.fill('#trimEnd', '0.3');
+  await page.press('#trimEnd', 'Tab');
+  await page.click('#trimSaveBtn');
+  await page.waitForFunction(() => document.querySelector('.pad[data-id] .hit').title === 'Play Air horn' && document.querySelectorAll('.pad[data-id]').length === 2);
+  await sleep(200);
+  const retrimmed = await soundInfo(0);
+  check('re-trimmed sound is shorter and keeps its name and key',
+    Math.abs(retrimmed.duration - 0.3) < 0.02 && retrimmed.name === 'Air horn' && retrimmed.key === 'h',
+    `${retrimmed.duration.toFixed(3)}s, ${retrimmed.name}, key ${retrimmed.key}`);
+
+  // Video → audio: record a short WebM (picture + 500 Hz tone) in the page, then add it.
+  const webm = await page.evaluate(async () => {
+    const ac = new AudioContext();
+    const osc = ac.createOscillator();
+    osc.frequency.value = 500;
+    const dest = ac.createMediaStreamDestination();
+    osc.connect(dest);
+    osc.start();
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext('2d');
+    const iv = setInterval(() => { g.fillStyle = `hsl(${Math.random() * 360} 60% 50%)`; g.fillRect(0, 0, 64, 64); }, 50);
+    const stream = new MediaStream([...canvas.captureStream(15).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8,opus' });
+    const chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    const done = new Promise((r) => { rec.onstop = r; });
+    rec.start();
+    await new Promise((r) => setTimeout(r, 1500));
+    rec.stop();
+    await done;
+    clearInterval(iv);
+    ac.close();
+    return window.EBVC.bufferToBase64(await new Blob(chunks).arrayBuffer());
+  });
+  await page.setInputFiles('#soundFile', { name: 'funny-clip.webm', mimeType: 'video/webm', buffer: Buffer.from(webm, 'base64') });
+  await page.waitForSelector('#trimDlg[open]', { timeout: 8000 });
+  check('a video file opens as "Add sound from video"', (await page.textContent('#trimTitle')) === 'Add sound from video');
+  if (SHOTS) {
+    await sleep(200);
+    await page.screenshot({ path: path.join(SHOTS, 'trim.png') });
+  }
+  await page.click('#trimSaveBtn');
+  await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 3, null, { timeout: 5000 });
+  const fromVideo = await soundInfo(2);
+  check('the video is converted to an audio-only sound', fromVideo.mime === 'audio/wav' && fromVideo.duration > 1 && fromVideo.rms > 0.05 && fromVideo.name === 'funny clip',
+    `${fromVideo.duration.toFixed(2)}s, rms ${fromVideo.rms.toFixed(2)}, “${fromVideo.name}”`);
+
+  await page.setInputFiles('#soundFile', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await sleep(300);
+  check('non-audio files are refused', (await page.locator('.pad[data-id]').count()) === 3 && !(await page.locator('#trimDlg[open]').count()));
+
+  // Rename + remove (right-click opens the editor; the ⋯ button is always visible).
+  const cropPad = page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Cropped' }) });
+  check('the ⋯ edit button is visible without hovering', Number(await cropPad.locator('.more').evaluate((b) => getComputedStyle(b).opacity)) > 0.3);
+  await cropPad.click({ button: 'right' });
+  await page.waitForSelector('#soundDlg[open]');
+  check('right-clicking a sound opens rename/remove', (await page.inputValue('#soundName')) === 'Cropped');
+  await page.fill('#soundName', 'Boom');
+  await page.click('#soundForm button[type="submit"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.pad .hit')].some((b) => b.textContent === 'Boom'));
+  check('renaming a sound updates its pad', true);
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Boom' }) }).locator('.more').click();
+  await page.click('#deleteSoundBtn');
+  await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 2);
+  const leftover = await page.evaluate(async () => Object.keys(await window.EBVC.store.get(null)).filter((k) => k.startsWith('sound:')).length);
+  check('removing a sound deletes the pad and its audio', leftover === 2, `${leftover} stored sounds`);
 
   await page.click('#newVoiceBtn');
   await page.fill('#voiceName', 'Test Goblin');
@@ -286,6 +401,8 @@ async function extensionTests(base, wav) {
   await studio.goto(`chrome-extension://${id}/studio/studio.html`);
   await studio.waitForSelector('.voice');
   await studio.setInputFiles('#soundFile', wav);
+  await studio.waitForSelector('#trimDlg[open]');
+  await studio.click('#trimSaveBtn');
   await studio.waitForSelector('.pad[data-id]');
   await popup.reload();
   await popup.waitForSelector('#pads button');

@@ -41,8 +41,8 @@
         </div>
       </div>
       <div class="pad-grid" id="pads"></div>
-      <p class="hint pad-hint">Drop audio files anywhere on this page to add them. Press a sound's key to play it while this tab is focused.</p>
-      <input type="file" id="soundFile" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus" multiple hidden>
+      <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them. You can trim each one before it's saved. Click ⋯ (or right-click a sound) to rename, trim or remove it. Press a sound's key to play it while this tab is focused.</p>
+      <input type="file" id="soundFile" accept="audio/*,video/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus,.mp4,.m4v,.mov,.mkv" multiple hidden>
     </section>
 
     <aside class="col-side">
@@ -174,11 +174,43 @@
         <p class="hint" id="soundSlot"></p>
       </div>
       <div class="dlg-foot">
-        <button type="button" class="btn ghost sm danger" id="deleteSoundBtn">Delete</button>
+        <button type="button" class="btn ghost sm danger" id="deleteSoundBtn">Remove</button>
         <button type="button" class="btn ghost sm" id="previewSoundBtn">Preview</button>
+        <button type="button" class="btn ghost sm" id="trimSoundBtn">Trim…</button>
         <span class="spacer"></span>
         <button type="button" class="btn sm" data-close>Cancel</button>
         <button type="submit" class="btn primary sm">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Trim / add sound -->
+  <dialog id="trimDlg" class="wide">
+    <form method="dialog" id="trimForm">
+      <div class="dlg-head">
+        <h2 id="trimTitle">Add sound</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="dlg-body">
+        <div class="field">
+          <label for="trimName">Name</label>
+          <input type="text" id="trimName" maxlength="40">
+        </div>
+        <div class="wave"><canvas id="trimCanvas" aria-label="Waveform. Drag the handles to choose the part to keep."></canvas></div>
+        <div class="trim-times">
+          <label>Start <input type="number" id="trimStart" min="0" step="0.01"></label>
+          <span class="hint" id="trimLength"></span>
+          <label>End <input type="number" id="trimEnd" min="0" step="0.01"></label>
+        </div>
+        <p class="hint" id="trimHint"></p>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn sm" id="trimPlayBtn">Play</button>
+        <button type="button" class="btn ghost sm" id="trimAllBtn">Use all</button>
+        <span class="spacer"></span>
+        <span class="hint" id="trimQueue"></span>
+        <button type="button" class="btn sm" data-close id="trimCancelBtn">Skip</button>
+        <button type="submit" class="btn primary sm" id="trimSaveBtn">Add sound</button>
       </div>
     </form>
   </dialog>
@@ -216,6 +248,7 @@ bash setup-linux.sh install</pre></div>
           <li>Here, set <b>Send to</b> to <b>VoiceChanger (voice output)</b> and press <b>Start</b>.</li>
           <li>In Discord, OBS, Steam or any other app, set the microphone to <b>VoiceChanger Mic</b>.</li>
         </ol>
+        <p class="hint">When you close this page, your apps keep hearing your normal voice through VoiceChanger Mic, and the changed voice comes back when you press Start. (Turn this off with <code>bash setup-linux.sh fallback off</code>.)</p>
         <h4>Music (Spotify)</h4>
         <ol>
           <li>Send Spotify's audio to <b>VoiceChanger Music</b>, either with <code>pavucontrol</code> (Playback tab) or by running:
@@ -254,14 +287,14 @@ bash setup-linux.sh install</pre></div>
 
       <h4>Tips</h4>
       <ul class="hint-list">
-        <li>Keep this tab open while you use the virtual mic. Pinning it helps.</li>
+        <li>Keep this tab open while you want your voice changed. Pinning it helps.</li>
         <li>Playing music? Turn off noise suppression in Discord or your call app, or it may filter the music out.</li>
         <li>Keyboard shortcuts (toggle voice, next voice, stop sounds, sounds 1–8) can be changed in your browser's extension shortcut settings.</li>
       </ul>
     </div>
   </dialog>
 
-  <div class="drop-overlay" id="dropOverlay"><div>Drop audio files to add them to the soundboard</div></div>
+  <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="../shared/presets.js"></script>

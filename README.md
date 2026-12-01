@@ -4,9 +4,13 @@ Sooooo, everything is claude, I just wanted a voice changer that was free and ea
 
 A lightweight voice changer, soundboard and music mixer that lives in your browser.
 
+**▶ Open it now (no install): <https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html>**
+
+The link works in any browser. To use your changed voice in Discord or other apps, set up the free virtual mic once (see [In any app](#in-any-app-virtual-mic)). For automatic voice changing on websites, install the extension (see [Install](#install)).
+
 - **21 built-in voices**: Deep, Demon, Chipmunk, Robot, Alien, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
 - **Make your own voices** with sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb) and **share them** with friends as a short code or a file.
-- **Soundboard**: drag and drop audio files to add them. Play them with a click or a key.
+- **Soundboard**: drag and drop audio **or video** files (a video is converted to audio). Crop each one to just the part you want, rename or remove sounds any time, and play them with a click or a key.
 - **Music**: mix Spotify (or anything else) into your mic.
 - **Works on any website** (Discord, Meet, Zoom, Teams…) with no setup, and **in any app** (Discord desktop, OBS, games…) through a free virtual mic.
 - Works in **Firefox, Chrome, Edge and Brave**. Light and dark themes follow your system.
@@ -55,7 +59,9 @@ Open the **Studio** (toolbar popup → **Open Studio**), press **Start**, and se
 | **Windows** | Install [VB-CABLE](https://vb-audio.com/Cable/) (free) | CABLE Input | **CABLE Output** |
 | **macOS** | Install [BlackHole 2ch](https://existential.audio/blackhole/) (free) | BlackHole 2ch | **BlackHole 2ch** |
 
-Keep the Studio tab open while you use the virtual mic. Pinning the tab helps.
+Keep the Studio tab open while you want your voice changed. Pinning the tab helps.
+
+**Linux: what happens when you close it.** The voice effect runs in the browser, so it stops when you close the page. The Linux setup also installs a tiny background helper, so your apps don't lose your voice: while the voice changer isn't running, your real mic is plugged straight into **VoiceChanger Mic**. Discord keeps hearing your normal voice, and the changed voice comes back as soon as you press **Start** again. Turn it off with `bash linux/setup-linux.sh fallback off` (and back on with `fallback on`).
 
 ### Music (Spotify)
 - **Linux:** the setup script also creates a **VoiceChanger Music** device. Send Spotify there with `bash linux/setup-linux.sh spotify` (or with pavucontrol), then set **Music** in the Studio to **VoiceChanger Music In**.
@@ -65,7 +71,9 @@ Keep the Studio tab open while you use the virtual mic. Pinning the tab helps.
 Turn on **Hear sounds & music** to hear it yourself. If music sounds choppy on the call, turn off noise suppression in Discord or your call app.
 
 ### Soundboard
-Drop audio files (mp3, wav, ogg, m4a, flac…, up to 8 MB each) anywhere on the Studio page. Click **⋯** on a sound to rename it, set its volume, or give it a key.
+- **Add:** drop audio files (mp3, wav, ogg, m4a, flac…) or video files (mp4, webm…) anywhere on the Studio page, or click **Add sounds**. Video files are converted to audio.
+- **Crop:** each file opens in a trim window first. Drag the two handles on the waveform (or type start and end times) to keep just the part you want, then press **Play** to check it. Saved clips can be up to 60 seconds.
+- **Rename, trim again or remove:** click **⋯** on a sound, or right-click it. That's also where you set its volume and give it a key.
 - Press its key while the Studio tab is focused to play it.
 - Sounds 1–8 can also have browser-wide shortcuts. Set them in `about:addons` → ⚙ → **Manage Extension Shortcuts** (Firefox), or `chrome://extensions/shortcuts`.
 
@@ -87,7 +95,11 @@ Drop audio files (mp3, wav, ogg, m4a, flac…, up to 8 MB each) anywhere on the 
 
 ## Use without the extension
 
-The Studio also works as a normal web page. Turn on GitHub Pages for this repo (Settings → Pages → deploy from `main`, root). Then anyone can open `https://<you>.github.io/EasyBrowserVoiceChanger/` with nothing to install except the virtual mic. Website mode needs the extension; everything else works.
+The Studio also works as a normal web page: **<https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html>**
+
+Send that link to friends. The only thing they need to install is the free virtual mic for their system (see the table above). Website mode, the toolbar popup and the keyboard shortcuts need the extension; everything else works.
+
+(The page is hosted with GitHub Pages: repo **Settings → Pages → Deploy from a branch → `main` / root**.)
 
 ---
 
@@ -122,6 +134,7 @@ npm run build     # zip for the stores
 - **I hear an echo of myself:** turn off **Hear myself**.
 - **Firefox doesn't list output devices:** press **Choose…** next to "Send to".
 - **Linux devices missing:** run `bash linux/setup-linux.sh status`. Remove everything with `bash linux/setup-linux.sh uninstall`.
+- **My video won't add:** the browser has to be able to read the video's audio. MP4 and WebM work best. Other formats may not.
 
 ## License
 
