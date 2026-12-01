@@ -172,6 +172,8 @@
     for (const key of ['enabled', 'hearSelf', 'hearSounds', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode']) {
       $(key).checked = !!settings[key];
     }
+    $('fxState').textContent = settings.enabled ? 'On' : 'Off';
+    $('fxState').classList.toggle('off', !settings.enabled);
     for (const key of ['voiceVolume', 'musicVolume', 'soundVolume', 'monitorVolume']) {
       const input = $(key);
       if (document.activeElement !== input) input.value = settings[key];

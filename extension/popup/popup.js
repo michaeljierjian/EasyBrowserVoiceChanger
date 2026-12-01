@@ -20,6 +20,8 @@
   function render() {
     const { settings, customVoices, sounds } = state;
     $('enabled').checked = settings.enabled;
+    $('fxState').textContent = settings.enabled ? 'On' : 'Off';
+    $('fxState').classList.toggle('off', !settings.enabled);
     $('websiteMode').checked = settings.websiteMode;
 
     const voices = $('voices');

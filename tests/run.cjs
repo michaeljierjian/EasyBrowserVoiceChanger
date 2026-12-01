@@ -176,7 +176,10 @@ async function studioTests(browser, base, wav) {
   await sleep(150);
   const fxOff = await page.evaluate(() => window.EBVC.studio.live.engine.fxOn.gain.value);
   check('power switch bypasses the effect', fxOff < 0.05, `fx gain ${fxOff.toFixed(2)}`);
+  check('the switch is labeled "Voice effect" and shows Off', (await page.textContent('.topbar .fx-toggle')).replace(/\s+/g, ' ').trim() === 'Voice effect Off');
   await page.click('label:has(#enabled)');
+  await page.waitForFunction(() => document.getElementById('fxState').textContent === 'On');
+  check('…and On again after flipping it back', true);
 
   await page.setInputFiles('#soundFile', wav);
   await page.waitForSelector('#trimDlg[open]', { timeout: 5000 });
