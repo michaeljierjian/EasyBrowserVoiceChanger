@@ -122,3 +122,53 @@ kbd {
 
 .icon-btn.gh { width: 32px; height: 32px; }
 .icon-btn.gh svg { width: 18px; height: 18px; }
+
+/* voices home + library */
+.voice .voice-tools .pin.on { color: var(--accent); }
+.more-card {
+  display: flex; align-items: center; justify-content: center; min-height: 58px; padding: 10px;
+  border: 1px dashed var(--border-strong); border-radius: 12px; background: transparent; color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.more-card:hover { color: var(--text); border-color: var(--accent); }
+.voice .unpinned { font-size: 10.5px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+#librarySearch, #soundSearch { margin-bottom: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.chip {
+  height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.chip:hover { border-color: var(--border-strong); }
+.chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.chip .count { color: var(--muted); font-weight: 400; margin-left: 4px; }
+#libraryGrid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.lib-group { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+
+/* live card */
+.live-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+#muteBtn.muted { background: var(--danger); border-color: transparent; color: #fff; }
+.status.muted { color: var(--danger); font-weight: 600; }
+
+/* soundboard */
+.sound-toolbar { margin-bottom: 4px; }
+.sound-toolbar .chips { margin-bottom: 10px; }
+.pad .flags { position: absolute; top: 6px; right: 8px; display: flex; gap: 4px; font-size: 11px; color: var(--muted); pointer-events: none; }
+
+/* record dialog */
+.record-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 12px; }
+.rec-btn { height: 40px; padding: 0 18px; background: #e5484d; border-color: transparent; color: #fff; font-weight: 600; }
+.rec-btn:hover { background: #d93d42; }
+.rec-btn .dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.rec-btn.recording .dot { border-radius: 2px; animation: recpulse 1s infinite; }
+@keyframes recpulse { 50% { opacity: 0.35; } }
+.rec-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+#libraryGrid .voice .voice-tools { opacity: 1; }
+#libraryGrid .voice .name { padding-right: 62px; }
+#libraryGrid .voice:has(.remove) .name { padding-right: 92px; }
+
+/* free sounds */
+.sfx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.sfx-item { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.sfx-item .sfx-name { flex: 1; font-size: 13.5px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfx-item .btn { height: 28px; padding: 0 9px; font-size: 12.5px; }
+.sfx-item .added { color: var(--ok); font-size: 12.5px; font-weight: 600; padding: 0 6px; }

@@ -169,7 +169,7 @@
       const pending = m.buffer ? E.decodeSound(c, m.id, m.buffer) : E.cachedSound(c, m.id);
       if (!pending) return post({ type: 'missing', id: m.id });
       pending
-        .then((buf) => { for (const s of sessions) s.engine.playSound(m.id, buf, m.volume); })
+        .then((buf) => { for (const s of sessions) s.engine.playSound(m.id, buf, m.opts || {}); })
         .catch((err) => log('could not play sound:', err && err.message));
     } else if (m.type === 'stop') {
       for (const s of sessions) s.engine.stopSounds();

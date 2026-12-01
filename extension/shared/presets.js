@@ -66,6 +66,28 @@
     v('underwater', 'Underwater', { pitch: -1, bass: 4, highCut: 600, chorus: 0.9 }),
   ];
 
+  /** Voice library categories (built-in voices); custom voices get their own "My voices" group. */
+  E.VOICE_CATEGORIES = [
+    { id: 'basics', name: 'Basics' },
+    { id: 'funny', name: 'Funny' },
+    { id: 'scary', name: 'Scary' },
+    { id: 'robots', name: 'Robots & sci-fi' },
+    { id: 'music', name: 'Music' },
+    { id: 'radio', name: 'Radio & phone' },
+    { id: 'places', name: 'Places' },
+  ];
+  const CATEGORY_OF = {
+    natural: 'basics', deep: 'basics', kid: 'basics',
+    chipmunk: 'funny', helium: 'funny',
+    giant: 'scary', demon: 'scary', monster: 'scary', villain: 'scary', ghost: 'scary',
+    robot: 'robots', android: 'robots', alien: 'robots',
+    hardtune: 'music', popstar: 'music',
+    radio: 'radio', phone: 'radio', walkie: 'radio', megaphone: 'radio', announcer: 'radio',
+    cave: 'places', space: 'places', underwater: 'places',
+  };
+  for (const voice of E.BUILTIN_VOICES) voice.category = voice.category || CATEGORY_OF[voice.id] || 'basics';
+  E.DEFAULT_PINNED = ['natural', 'deep', 'demon', 'chipmunk', 'robot', 'alien', 'hardtune', 'radio', 'cave', 'ghost'];
+
   /** Settings shared by the popup, the Studio and every website tab. */
   E.DEFAULT_SETTINGS = {
     enabled: true, // voice effect on/off (off = your normal voice, soundboard still works)
@@ -85,7 +107,17 @@
     echoCancellation: true,
     autoGainControl: false,
     // Keyboard shortcuts while the voice changer tab is focused (sound keys live on each sound).
-    shortcuts: { toggleEffect: 'Shift+V', nextVoice: 'Shift+N', prevVoice: 'Shift+P', stopSounds: 'Escape', startStop: '' },
+    shortcuts: {
+      toggleEffect: 'Shift+V', nextVoice: 'Shift+N', prevVoice: 'Shift+P', randomVoice: 'Shift+R',
+      muteMic: 'Shift+M', stopSounds: 'Escape', startStop: '', holdEffect: '',
+    },
+    pinnedVoices: null, // null = the default set (E.DEFAULT_PINNED); custom voices are pinned when made
+    voiceKeys: {}, // voiceId → shortcut
+    micMuted: false, // mute your voice (soundboard, music and background keep playing)
+    backgroundId: 'none', // looping ambience under your voice (see backgrounds.js)
+    backgroundVolume: 0.3,
+    duckMusic: false, // lower the music while you talk
+    levelSounds: true, // play every soundboard sound at a similar loudness
   };
 
   /** Clamp/clean any voice object (e.g. imported from a friend) into a safe, complete voice. */

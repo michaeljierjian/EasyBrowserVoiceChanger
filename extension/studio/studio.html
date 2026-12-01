@@ -47,7 +47,9 @@
         <h2>Voices</h2>
         <div class="actions">
           <button class="btn ghost sm" id="importVoiceBtn">Import / share</button>
+          <button class="btn ghost sm" id="randomVoiceBtn" title="Switch to a random voice">Random</button>
           <button class="btn sm" id="newVoiceBtn">New voice</button>
+          <button class="btn sm" id="libraryBtn">Voice library</button>
         </div>
       </div>
       <div class="voice-grid" id="voices"></div>
@@ -56,9 +58,15 @@
         <h2>Soundboard</h2>
         <div class="actions">
           <button class="btn ghost sm" id="stopAllBtn">Stop all</button>
+          <button class="btn sm" id="sfxBtn">Free sounds</button>
+          <button class="btn sm" id="recordBtn">Record</button>
           <button class="btn sm" id="ytBtn">From YouTube</button>
           <button class="btn sm" id="addSoundBtn">Add sounds</button>
         </div>
+      </div>
+      <div class="sound-toolbar" id="soundToolbar" hidden>
+        <input type="text" id="soundSearch" placeholder="Search sounds…" autocomplete="off" aria-label="Search sounds">
+        <div class="chips" id="soundCats"></div>
       </div>
       <div class="pad-grid" id="pads"></div>
       <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them, or paste a YouTube link. You can trim each one before it's saved. Use Edit to rename, trim or set a key, and Remove to delete a sound. Press a sound's key to play it while this tab is focused.</p>
@@ -68,6 +76,10 @@
     <aside class="col-side">
       <div class="card">
         <button class="btn primary block" id="startBtn">Start</button>
+        <div class="live-actions">
+          <button class="btn sm" id="muteBtn" title="Mute your voice (sounds, music and background keep playing)">Mute mic</button>
+          <button class="btn sm" id="testVoiceBtn" title="Record 4 seconds of your changed voice and play it back to you">Test my voice</button>
+        </div>
         <div class="meters">
           <div class="meter"><span>Mic</span><div class="bar"><i id="meterIn"></i></div></div>
           <div class="meter"><span>Out</span><div class="bar"><i id="meterOut"></i></div></div>
@@ -84,7 +96,17 @@
         <div class="toggles">
           <div class="row"><span>Hear myself</span><label class="switch"><input type="checkbox" id="hearSelf"><span></span></label></div>
           <div class="row"><span>Hear sounds &amp; music</span><label class="switch"><input type="checkbox" id="hearSounds"><span></span></label></div>
+          <div class="row"><span>Lower music while I talk</span><label class="switch"><input type="checkbox" id="duckMusic"><span></span></label></div>
         </div>
+      </div>
+
+      <div class="card">
+        <h3>Background</h3>
+        <div class="field">
+          <select id="backgroundId" aria-label="Background sound"></select>
+        </div>
+        <div class="slider-row"><label for="backgroundVolume">Volume</label><input type="range" id="backgroundVolume" min="0" max="1" step="0.01"><output></output></div>
+        <p class="hint">Plays quietly under your voice, so it sounds like you're somewhere else. Everyone hears it.</p>
       </div>
 
       <div class="card">
@@ -177,6 +199,27 @@
           <label>Shortcut key <span class="hint">(works while this tab is focused)</span></label>
           <div id="soundKeyField"></div>
         </div>
+        <div class="field">
+          <label for="soundCat">Category</label>
+          <input type="text" id="soundCat" list="soundCatList" maxlength="24" placeholder="e.g. Memes, Reactions" autocomplete="off">
+          <datalist id="soundCatList"></datalist>
+        </div>
+        <div class="field">
+          <label for="soundMode">When you press it while it's playing</label>
+          <select id="soundMode">
+            <option value="restart">Start it over</option>
+            <option value="overlap">Play another copy on top</option>
+            <option value="toggle">Stop it</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="soundTarget">Who hears it</label>
+          <select id="soundTarget">
+            <option value="all">Everyone on the call</option>
+            <option value="me">Only me</option>
+          </select>
+        </div>
+        <div class="row field"><span>Loop (keeps repeating until you press it again)</span><label class="switch"><input type="checkbox" id="soundLoop"><span></span></label></div>
         <p class="hint" id="soundSlot"></p>
       </div>
       <div class="dlg-foot">
@@ -249,6 +292,63 @@
     </form>
   </dialog>
 
+  <!-- Voice library -->
+  <dialog id="libraryDlg" class="wide">
+    <div class="dlg-head">
+      <h2>Voice library</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dlg-body">
+      <input type="text" id="librarySearch" placeholder="Search voices…" autocomplete="off" aria-label="Search voices">
+      <div class="chips" id="libraryCats"></div>
+      <div class="voice-grid" id="libraryGrid"></div>
+    </div>
+    <div class="dlg-foot">
+      <span class="hint">Click a voice to use it. Pin voices to keep them on your home screen.</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary sm" data-close>Done</button>
+    </div>
+  </dialog>
+
+  <!-- Free sound library -->
+  <dialog id="sfxDlg" class="wide">
+    <div class="dlg-head">
+      <h2>Free sounds</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dlg-body">
+      <p class="hint" style="margin-bottom:12px">Classic soundboard sounds, made from scratch for this app and free to use. Preview them, then add the ones you like.</p>
+      <div class="sfx-list" id="sfxList"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn sm" id="sfxAddAll">Add all</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary sm" data-close>Done</button>
+    </div>
+  </dialog>
+
+  <!-- Record a sound -->
+  <dialog id="recordDlg">
+    <div class="dlg-head">
+      <h2>Record a sound</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="recordSource">Record</label>
+        <select id="recordSource">
+          <option value="raw">My microphone (normal voice)</option>
+          <option value="fx">My microphone with the current voice effect</option>
+        </select>
+      </div>
+      <div class="record-row">
+        <button type="button" class="btn rec-btn" id="recordToggle"><span class="dot"></span><span id="recordLabel">Start recording</span></button>
+        <span class="rec-time" id="recordTime">0:00 / 1:00</span>
+      </div>
+      <p class="hint">Up to 60 seconds. When you stop, you can trim it before it's added to the soundboard.</p>
+    </div>
+  </dialog>
+
   <!-- Settings -->
   <dialog id="settingsDlg" class="wide">
     <div class="dlg-head">
@@ -267,6 +367,10 @@
         <h4>In this tab</h4>
         <p class="hint sub">These work while the voice changer tab is focused.</p>
         <div class="set-list" id="tabShortcuts"></div>
+
+        <h4>Voice keys</h4>
+        <p class="hint sub">Switch straight to a voice with a key. Your pinned voices are listed here.</p>
+        <div class="set-list" id="voiceShortcuts"></div>
 
         <h4>Soundboard keys</h4>
         <p class="hint sub">Play a sound with a key while this tab is focused.</p>
@@ -288,6 +392,10 @@
           <div class="set-row"><div><div class="set-label">Noise suppression</div><div class="hint">Filters out background noise like fans and typing.</div></div><label class="switch"><input type="checkbox" id="noiseSuppression"><span></span></label></div>
           <div class="set-row"><div><div class="set-label">Echo cancellation</div><div class="hint">Stops your speakers from being picked up by your mic.</div></div><label class="switch"><input type="checkbox" id="echoCancellation"><span></span></label></div>
           <div class="set-row"><div><div class="set-label">Auto volume</div><div class="hint">Evens out how loud you are.</div></div><label class="switch"><input type="checkbox" id="autoGainControl"><span></span></label></div>
+        </div>
+        <h4>Soundboard</h4>
+        <div class="set-list">
+          <div class="set-row"><div><div class="set-label">Even out sound volumes</div><div class="hint">Plays every sound at about the same loudness as your voice, so loud clips don't blast your friends.</div></div><label class="switch"><input type="checkbox" id="levelSounds"><span></span></label></div>
         </div>
         <div id="websiteModeBox" hidden>
           <h4>Websites</h4>
@@ -402,7 +510,9 @@ bash setup-linux.sh install</pre></div>
   <script src="update.js?v=1.5.0"></script>
   <script src="../shared/presets.js?v=1.5.0"></script>
   <script src="../shared/store.js?v=1.5.0"></script>
+  <script src="../shared/backgrounds.js?v=1.5.0"></script>
   <script src="../shared/engine.js?v=1.5.0"></script>
+  <script src="sfx.js?v=1.5.0"></script>
   <script src="studio.js?v=1.5.0"></script>
 </body>
 </html>

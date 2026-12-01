@@ -40,3 +40,7 @@ html, body { overflow-x: hidden; }
 header { gap: 8px; padding-left: 14px; padding-right: 12px; }
 header .fx-toggle { gap: 8px; padding-left: 10px; height: 32px; }
 header .fx-text { font-size: 12.5px; }
+
+.head-actions { display: flex; gap: 4px; }
+#muteBtn.muted { background: var(--danger); border-color: transparent; color: #fff; }
+.chip.more { border-style: dashed; color: var(--muted); }

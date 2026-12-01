@@ -210,9 +210,12 @@ async function studioTests(browser, base, wav) {
   await engineTests(page);
 
   console.log('\nStudio');
-  const voiceCount = await page.locator('.voice').count();
+  const homeCount = await page.locator('#voices .voice').count();
   const N = await page.evaluate(() => window.EBVC.BUILTIN_VOICES.length);
-  check('voice grid shows every built-in voice', voiceCount === N && N >= 23, `${voiceCount} voices`);
+  const P = await page.evaluate(() => window.EBVC.DEFAULT_PINNED.length);
+  const customCount = () => page.evaluate(async () => (await window.EBVC.loadState()).customVoices.length);
+  check('home shows your pinned voices', homeCount === P, `${homeCount} pinned`);
+  check('a "more in the library" card leads to the rest', (await page.textContent('#voices .more-card')).includes(`${N - P} more`));
 
   await page.click('#startBtn');
   await page.waitForFunction(() => window.EBVC.studio.live.running, null, { timeout: 8000 });
@@ -419,9 +422,9 @@ async function studioTests(browser, base, wav) {
   check('share code is generated', code.startsWith('EBVC1:'));
   await page.evaluate((c) => window.EBVC.studio.importVoices(c), code);
   await page.waitForFunction(() => document.querySelector('.voice.active .name')?.textContent.startsWith('Shared Bot'));
-  check('share code imports as a new voice', (await page.locator('.voice').count()) === N + 2);
+  check('share code imports as a new (pinned) voice', (await customCount()) === 2 && (await page.locator('#voices .voice:has(.name:text-is("Shared Bot"))').count()) === 1);
   await page.evaluate((c) => window.EBVC.studio.importVoices(`junk ${c.slice(0, 10)}`), code);
-  check('bad share codes are rejected gracefully', (await page.locator('.voice').count()) === N + 2);
+  check('bad share codes are rejected gracefully', (await customCount()) === 2);
   const parsed = await page.evaluate(() => [
     'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42',
     'https://youtu.be/dQw4w9WgXcQ?si=abc',
@@ -441,7 +444,7 @@ async function studioTests(browser, base, wav) {
   check('built-in voices have no Remove button', (await page.locator('.voice:has(.name:text-is("Robot")) .remove').count()) === 0);
   page.once('dialog', (d) => d.accept());
   await page.click('.voice:has(.name:text-is("Shared Bot")) .remove');
-  await page.waitForFunction((n) => document.querySelectorAll('.voice').length === n + 1, N);
+  await page.waitForFunction(() => !document.querySelector('#voices .voice[data-voice] .name') || ![...document.querySelectorAll('#voices .voice .name')].some((x) => x.textContent === 'Shared Bot'));
   check('custom voices have a Remove button that works', (await page.textContent('.voice.active .name')) === 'Natural');
 
   // ---------- Settings: shortcuts ----------
@@ -451,7 +454,8 @@ async function studioTests(browser, base, wav) {
   await page.waitForSelector('#settingsDlg[open]');
   const rows = await page.locator('#tabShortcuts .set-row').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
   check('Settings lists the in-tab shortcuts with their keys',
-    rows.length === 5 && rows[0].startsWith('Voice effect on/off') && rows[0].includes('Shift + V') && rows[3].includes('Esc'), rows.join(' | '));
+    rows.length === 8 && rows[0].startsWith('Voice effect on/off') && rows[0].includes('Shift + V') && rows.some((r) => r.startsWith('Stop all sounds') && r.includes('Esc'))
+    && rows.some((r) => r.startsWith('Mute / unmute mic') && r.includes('Shift + M')), rows.join(' | '));
   check('Settings lists each sound\'s key', (await page.locator('#soundShortcuts .set-row').count()) === 2
     && (await page.locator('#soundShortcuts .set-row', { hasText: 'Air horn' }).innerText()).includes('H'));
   check('the hosted site explains browser-wide shortcuts need the extension', await page.isVisible('#noExtensionShortcuts'));
@@ -515,18 +519,229 @@ async function studioTests(browser, base, wav) {
   await page.click('#deleteAllBtn');
   await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 0);
   check('Delete everything clears sounds and voices',
-    (await page.locator('.voice').count()) === N && (await getSettings()).shortcuts.nextVoice === 'Shift+N');
+    (await customCount()) === 0 && (await page.locator('#voices .voice').count()) === P && (await getSettings()).shortcuts.nextVoice === 'Shift+N');
   page.once('dialog', (d) => d.accept());
   await page.setInputFiles('#restoreFile', backupPath);
   await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 2);
   check('Restore brings everything back',
-    (await page.locator('.voice').count()) === N + backup.customVoices.length && (await getSettings()).shortcuts.nextVoice === 'Shift+K');
+    (await customCount()) === backup.customVoices.length && (await getSettings()).shortcuts.nextVoice === 'Shift+K');
   if (SHOTS) {
     await page.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
     await sleep(200);
     await page.screenshot({ path: path.join(SHOTS, 'settings.png') });
   }
   await page.keyboard.press('Escape');
+
+  // ---------- Voice library ----------
+  console.log('\nVoice library');
+  await page.click('#libraryBtn');
+  await page.waitForSelector('#libraryDlg[open] #libraryGrid .voice');
+  const libAll = await page.locator('#libraryGrid .voice').count();
+  check('the library lists every voice, grouped by category', libAll === N + (await customCount()) && (await page.locator('#libraryGrid .lib-group').count()) >= 7, `${libAll} voices`);
+  await page.click('#libraryCats .chip:has-text("Scary")');
+  const scary = await page.locator('#libraryGrid .voice .name').allTextContents();
+  check('category chips filter the library', scary.includes('Demon') && scary.includes('Ghost') && !scary.includes('Robot'), scary.join(', '));
+  await page.click('#libraryCats .chip:has-text("All")');
+  await page.fill('#librarySearch', 'tune');
+  const found = await page.locator('#libraryGrid .voice .name').allTextContents();
+  check('searching the library finds voices', found.includes('Hard Tune') && found.length <= 4, found.join(', '));
+  await page.fill('#librarySearch', '');
+  await page.locator('#libraryGrid .voice:has(.name:text-is("Giant")) .pin').click({ force: true });
+  await page.waitForFunction(() => [...document.querySelectorAll('#voices .voice .name')].some((x) => x.textContent === 'Giant'));
+  check('pinning a voice puts it on the home screen', true);
+  await page.locator('#libraryGrid .voice:has(.name:text-is("Giant")) .pick').click();
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.chain.voice.pitch === -7);
+  check('clicking a voice in the library uses it', true);
+  await page.locator('#libraryGrid .voice:has(.name:text-is("Giant")) .pin').click({ force: true });
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  const pinsNow = (await getSettings()).pinnedVoices;
+  check('unpinning removes it from the home screen (it stays while it\'s the current voice)', !pinsNow.includes('giant')
+    && (await page.locator('#voices .voice.active:has(.name:text-is("Giant"))').count()) === 1);
+  const vBefore = (await getSettings()).voiceId;
+  await page.click('#randomVoiceBtn');
+  await page.waitForFunction((v) => window.EBVC.loadState().then((st) => st.settings.voiceId !== v), vBefore);
+  check('Random picks a different voice', true);
+  await page.locator('#voices .voice:has(.name:text-is("Natural")) .pick').click();
+
+  // ---------- Mute & test ----------
+  console.log('\nMic');
+  await page.click('#muteBtn');
+  await page.waitForFunction(() => document.getElementById('muteBtn').classList.contains('muted'));
+  await sleep(200);
+  check('Mute mic silences your voice and says so', (await page.evaluate(() => window.EBVC.studio.live.engine.voiceVol.gain.value)) < 0.01
+    && (await page.textContent('#statusText')).includes('Muted'));
+  await page.keyboard.press('Shift+M');
+  await page.waitForFunction(() => !document.getElementById('muteBtn').classList.contains('muted'));
+  check('Shift+M unmutes', true);
+  await page.click('#testVoiceBtn');
+  await page.waitForFunction(() => document.getElementById('testVoiceBtn').textContent.startsWith('Talk now'));
+  check('Test my voice records you…', true);
+  await page.waitForFunction(() => document.getElementById('testVoiceBtn').textContent === 'Playing back…', null, { timeout: 8000 });
+  check('…and plays it back', true);
+  await page.waitForFunction(() => document.getElementById('testVoiceBtn').textContent === 'Test my voice', null, { timeout: 10000 });
+
+  // ---------- Backgrounds ----------
+  console.log('\nBackgrounds');
+  const bgs = await page.evaluate(() => {
+    const E = window.EBVC;
+    const ctx = new OfflineAudioContext(2, 1, 48000);
+    return E.BACKGROUNDS.filter((b) => b.id !== 'none').map((b) => {
+      const t0 = performance.now();
+      const buf = E.makeBackground(ctx, b.id);
+      const d = buf.getChannelData(0);
+      let sum = 0;
+      let peak = 0;
+      let ok = true;
+      for (let i = 0; i < d.length; i++) { if (!Number.isFinite(d[i])) ok = false; sum += d[i] * d[i]; peak = Math.max(peak, Math.abs(d[i])); }
+      const seam = Math.abs(d[d.length - 1] - d[0]);
+      return { id: b.id, ok, rms: Math.sqrt(sum / d.length), peak, secs: buf.duration, ms: performance.now() - t0, seam };
+    });
+  });
+  const badBg = bgs.filter((b) => !b.ok || b.rms < 0.02 || b.peak > 0.61 || b.secs < 7 || b.seam > 0.3);
+  check(`all ${bgs.length} backgrounds generate clean, seamless loops`, badBg.length === 0, badBg.map((b) => `${b.id} rms ${b.rms.toFixed(3)} peak ${b.peak.toFixed(2)} seam ${b.seam.toFixed(2)}`).join(', '));
+  check('…quickly', bgs.every((b) => b.ms < 1500), bgs.map((b) => `${b.id} ${Math.round(b.ms)}ms`).join(' '));
+  await page.selectOption('#backgroundId', 'rain');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.bg.id === 'rain' && !!window.EBVC.studio.live.engine.bg.src);
+  check('choosing a background plays it under your voice', true);
+  await page.selectOption('#backgroundId', 'cafe');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.bg.id === 'cafe');
+  await page.selectOption('#backgroundId', 'none');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.bg.id === 'none' && !window.EBVC.studio.live.engine.bg.src);
+  check('switching and turning backgrounds off works', true);
+
+  // ---------- Ducking & loudness ----------
+  await page.click('label:has(#duckMusic)');
+  await page.waitForFunction(() => !!window.EBVC.studio.live.engine.duckTimer);
+  let minDuck = 1;
+  for (let i = 0; i < 40; i++) {
+    minDuck = Math.min(minDuck, await page.evaluate(() => window.EBVC.studio.live.engine.duck.gain.value));
+    await sleep(60);
+  }
+  check('"Lower music while I talk" turns the music down when you speak', minDuck < 0.6, `music gain dipped to ${minDuck.toFixed(2)}`);
+  await page.click('label:has(#duckMusic)');
+  const lv = await page.evaluate(() => {
+    const E = window.EBVC;
+    const ctx = new OfflineAudioContext(1, 1, 48000);
+    const mk = (amp) => { const b = ctx.createBuffer(1, 48000, 48000); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = amp * Math.sin(i / 7); return b; };
+    const quiet = mk(0.02); const loud = mk(0.9);
+    return { q: 0.02 * E.soundLevelGain(quiet), l: 0.9 * E.soundLevelGain(loud) };
+  });
+  check('"Even out sound volumes" brings quiet and loud sounds closer together', lv.l / lv.q < 3, `quiet → ${lv.q.toFixed(3)}, loud → ${lv.l.toFixed(3)}`);
+
+  // ---------- Sound modes, categories ----------
+  console.log('\nSoundboard extras');
+  const editSound = async (name, fn) => {
+    await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: name }) }).locator('.act.edit').click({ force: true });
+    await page.waitForSelector('#soundDlg[open]');
+    await fn();
+    await page.click('#soundForm button[type="submit"]');
+    await sleep(250);
+  };
+  const playing = () => page.evaluate(() => window.EBVC.studio.live.engine.playing.size);
+  const clipName = (await page.locator('.pad[data-id] .hit').allTextContents()).find((n) => n !== 'Air horn');
+  await editSound(clipName, () => page.selectOption('#soundMode', 'toggle'));
+  await page.locator('.pad .hit', { hasText: clipName }).click();
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1);
+  await page.locator('.pad .hit', { hasText: clipName }).click();
+  await sleep(200);
+  check('"Stop it" mode: pressing a playing sound stops it', (await playing()) === 0);
+  await editSound(clipName, async () => { await page.selectOption('#soundMode', 'overlap'); });
+  await page.locator('.pad .hit', { hasText: clipName }).click();
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1);
+  await page.locator('.pad .hit', { hasText: clipName }).click();
+  await sleep(150);
+  check('"Play another copy on top" mode stacks copies', await page.evaluate(() => [...window.EBVC.studio.live.engine.extra.values()].some((x) => x.size >= 1)));
+  await page.keyboard.press('Escape');
+  await editSound('Air horn', async () => { await page.click('label:has(#soundLoop)'); await page.selectOption('#soundTarget', 'me'); await page.fill('#soundCat', 'Memes'); });
+  check('loop and "only me" show on the pad', (await page.locator('.pad:has(.hit:text-is("Air horn")) .flags').textContent()).includes('↻')
+    && (await page.locator('.pad:has(.hit:text-is("Air horn")) .flags').textContent()).includes('🎧'));
+  await page.locator('.pad .hit', { hasText: 'Air horn' }).click();
+  await sleep(900);
+  check('a looping sound keeps playing past its end', (await playing()) === 1);
+  await page.locator('.pad .hit', { hasText: 'Air horn' }).click();
+  await sleep(200);
+  check('…until you press it again', (await playing()) === 0);
+  check('categories appear as filters above the soundboard', (await page.isVisible('#soundToolbar')) && (await page.locator('#soundCats .chip').allTextContents()).includes('Memes'));
+  await page.click('#soundCats .chip:has-text("Memes")');
+  check('…and filter the sounds', (await page.locator('.pad[data-id]').count()) === 1);
+  await page.click('#soundCats .chip:has-text("All")');
+  await page.fill('#soundSearch', 'horn');
+  check('searching sounds works', (await page.locator('.pad[data-id]').count()) === 1);
+  await page.fill('#soundSearch', '');
+
+  // ---------- Record a sound ----------
+  const padsBeforeRec = await page.locator('.pad[data-id]').count();
+  await page.click('#recordBtn');
+  await page.waitForSelector('#recordDlg[open]');
+  await page.click('#recordToggle');
+  await page.waitForFunction(() => document.getElementById('recordLabel').textContent === 'Stop');
+  await sleep(1500);
+  await page.click('#recordToggle');
+  await page.waitForSelector('#trimDlg[open]', { timeout: 8000 });
+  check('Record captures your mic and opens it in the trim window', (await page.textContent('#trimTitle')) === 'Add recorded sound');
+  await page.click('#trimSaveBtn');
+  await page.waitForFunction((n) => document.querySelectorAll('.pad[data-id]').length === n + 1, padsBeforeRec);
+  check('…then adds it to the soundboard', true);
+
+  // ---------- Free sound library ----------
+  const sfx = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const out = [];
+    for (const x of E.SFX) {
+      const b = await E.renderSfx(x.id);
+      const d = b.getChannelData(0);
+      let sum = 0; let peak = 0; let ok = true;
+      for (let i = 0; i < d.length; i++) { if (!Number.isFinite(d[i])) ok = false; sum += d[i] * d[i]; peak = Math.max(peak, Math.abs(d[i])); }
+      out.push({ id: x.id, ok, rms: Math.sqrt(sum / d.length), peak, dur: b.duration });
+    }
+    return out;
+  });
+  const badSfx = sfx.filter((x) => !x.ok || x.rms < 0.01 || x.peak > 1.001 || x.dur < 0.5);
+  check(`all ${sfx.length} free sounds render cleanly`, sfx.length >= 16 && badSfx.length === 0, badSfx.map((x) => `${x.id} rms ${x.rms.toFixed(3)} peak ${x.peak.toFixed(2)}`).join(', '));
+  const padsBeforeSfx = await page.locator('.pad[data-id]').count();
+  await page.click('#sfxBtn');
+  await page.waitForSelector('#sfxDlg[open] .sfx-item');
+  await page.click('#sfxList .sfx-item[data-sfx="laser"] button:has-text("Play")');
+  await page.click('#sfxList .sfx-item[data-sfx="airhorn"] button:has-text("Add")');
+  await page.waitForSelector('#sfxList .sfx-item[data-sfx="airhorn"] .added');
+  check('a free sound can be previewed and added', (await page.locator('.pad[data-id]').count()) === padsBeforeSfx + 1);
+  await page.click('#sfxAddAll');
+  await page.waitForFunction((n) => document.querySelectorAll('.pad[data-id]').length === n, padsBeforeSfx + sfx.length);
+  check('"Add all" adds the whole library (once)', (await page.isDisabled('#sfxAddAll')) && (await page.locator('#soundCats .chip').allTextContents()).includes('Starter'));
+  await page.click('#sfxDlg .dlg-foot button:has-text("Done")');
+  await page.click('#soundCats .chip:has-text("Starter")');
+  await page.locator('.pad .hit', { hasText: 'Ba-dum-tss' }).click();
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size >= 1);
+  check('free sounds play into the mix', true);
+  await page.keyboard.press('Escape');
+  await page.click('#soundCats .chip:has-text("All")');
+
+  // ---------- Voice keys & hold ----------
+  console.log('\nMore shortcuts');
+  await page.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
+  await page.click('#voiceShortcuts [data-voice="demon"] .kbd-rec');
+  await page.keyboard.press('Shift+D');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.voiceKeys.demon === 'Shift+D');
+  await page.click('#tabShortcuts [data-action="holdEffect"] .kbd-rec');
+  await page.keyboard.press('Alt+H');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.shortcuts.holdEffect === 'Alt+H');
+  await page.click('#settingsDlg .dlg-foot button:has-text("Done")');
+  await page.keyboard.press('Shift+D');
+  await page.waitForFunction(() => window.EBVC.loadState().then((st) => st.settings.voiceId === 'demon'));
+  check('a voice key switches straight to that voice', true);
+  await sleep(200);
+  const fxIdle = await page.evaluate(() => window.EBVC.studio.live.engine.fxOn.gain.value);
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('h');
+  await sleep(250);
+  const fxHeld = await page.evaluate(() => window.EBVC.studio.live.engine.fxOn.gain.value);
+  await page.keyboard.up('h');
+  await page.keyboard.up('Alt');
+  await sleep(250);
+  const fxAfter = await page.evaluate(() => window.EBVC.studio.live.engine.fxOn.gain.value);
+  check('hold-for-effect: the effect is only on while the key is held', fxIdle < 0.05 && fxHeld > 0.95 && fxAfter < 0.05, `${fxIdle.toFixed(2)} → ${fxHeld.toFixed(2)} → ${fxAfter.toFixed(2)}`);
+  await page.evaluate(() => window.EBVC.updateSettings({ shortcuts: { ...window.EBVC.DEFAULT_SETTINGS.shortcuts } }));
 
   if (SHOTS) {
     await page.evaluate(() => window.EBVC.studio.stop());
@@ -701,7 +916,7 @@ async function extensionTests(base, wav) {
   await studio.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
   await studio.waitForSelector('#browserShortcuts .set-row');
   const cmdRows = await studio.locator('#browserShortcuts .set-row').count();
-  check('extension: Settings lists the browser-wide shortcuts', cmdRows >= 11 && (await studio.locator('#browserShortcuts [data-command="toggle-voice"]').innerText()).includes('V'));
+  check('extension: Settings lists the browser-wide shortcuts', cmdRows >= 13 && (await studio.locator('#browserShortcuts [data-command="toggle-voice"]').innerText()).includes('V'));
   check('extension (Chrome): offers the browser\'s shortcut page to change them', await studio.isVisible('#openBrowserShortcutsBtn'));
   await studio.keyboard.press('Escape');
 

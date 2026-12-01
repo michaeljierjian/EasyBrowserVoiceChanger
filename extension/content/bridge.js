@@ -34,12 +34,12 @@
     const meta = sounds.find((s) => s.id === cmd.id);
     if (!meta) return;
     lastPlay = { cmd, at: Date.now() };
-    const volume = meta.volume ?? 1;
-    if (sentSounds.has(cmd.id)) return post({ type: 'play', id: cmd.id, volume });
+    const opts = { volume: meta.volume ?? 1, mode: meta.mode || 'restart', loop: !!meta.loop, target: meta.target || 'all' };
+    if (sentSounds.has(cmd.id)) return post({ type: 'play', id: cmd.id, opts });
     const buffer = await E.loadSoundData(cmd.id);
     if (!buffer) return;
     sentSounds.add(cmd.id);
-    post({ type: 'play', id: cmd.id, volume, buffer });
+    post({ type: 'play', id: cmd.id, opts, buffer });
   }
 
   E.store.onChanged((changes) => {

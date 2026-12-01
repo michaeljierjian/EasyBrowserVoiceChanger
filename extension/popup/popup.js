@@ -5,6 +5,7 @@
   const api = E.ext;
   const $ = (id) => document.getElementById(id);
   const studioUrl = api.runtime.getURL('studio/studio.html');
+  let showAll = false;
   let state = { settings: { ...E.DEFAULT_SETTINGS }, customVoices: [], sounds: [] };
 
   const button = (cls, text, onclick, title) => {
@@ -24,11 +25,24 @@
     $('fxState').classList.toggle('off', !settings.enabled);
     $('websiteMode').checked = settings.websiteMode;
 
+    $('muteBtn').classList.toggle('muted', !!settings.micMuted);
+    $('muteBtn').textContent = settings.micMuted ? 'Unmute' : 'Mute';
+
+    // Pinned voices first (like the Studio's home screen); "More" shows the whole library.
+    const all = E.allVoices(customVoices);
+    const pins = Array.isArray(settings.pinnedVoices) ? settings.pinnedVoices : E.DEFAULT_PINNED;
+    let list = pins.map((id) => all.find((v) => v.id === id)).filter(Boolean);
+    const cur = all.find((v) => v.id === settings.voiceId);
+    if (cur && !list.includes(cur)) list.push(cur);
+    if (showAll) list = all;
     const voices = $('voices');
     voices.textContent = '';
-    for (const v of E.allVoices(customVoices)) {
+    for (const v of list) {
       voices.append(button(`chip${v.id === settings.voiceId ? ' active' : ''}`, v.name,
         () => E.updateSettings({ voiceId: v.id, enabled: true }), E.describeVoice(v)));
+    }
+    if (all.length > list.length || showAll) {
+      voices.append(button('chip more', showAll ? 'Show pinned' : `+${all.length - list.length} more`, () => { showAll = !showAll; render(); }));
     }
     voices.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
 
@@ -80,6 +94,11 @@
   $('enabled').addEventListener('change', (e) => E.updateSettings({ enabled: e.target.checked }));
   $('websiteMode').addEventListener('change', (e) => E.updateSettings({ websiteMode: e.target.checked }));
   $('stopBtn').addEventListener('click', () => E.sendCommand({ type: 'stop' }));
+  $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !state.settings.micMuted }));
+  $('randomBtn').addEventListener('click', () => {
+    const all = E.allVoices(state.customVoices).filter((v) => v.id !== state.settings.voiceId);
+    E.updateSettings({ voiceId: all[Math.floor(Math.random() * all.length)].id, enabled: true });
+  });
   $('studioBtn').addEventListener('click', openStudio);
   $('grantBtn').addEventListener('click', async () => {
     await api.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);

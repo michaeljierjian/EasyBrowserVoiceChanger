@@ -344,13 +344,38 @@
   };
 
   /** One live voice changer: mic in, processed stream out (+ music, soundboard, monitor). */
+  /** Gain that brings a sound to a typical speaking loudness (so loud memes don't blast). */
+  const levelCache = new WeakMap();
+  E.soundLevelGain = (buffer) => {
+    if (levelCache.has(buffer)) return levelCache.get(buffer);
+    const block = Math.max(1, Math.floor(buffer.sampleRate * 0.05));
+    let energy = 0;
+    let blocks = 0;
+    const chans = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) chans.push(buffer.getChannelData(c));
+    for (let i = 0; i + block <= buffer.length; i += block) {
+      let sum = 0;
+      for (const d of chans) for (let j = i; j < i + block; j += 2) sum += d[j] * d[j];
+      const ms = sum / ((block / 2) * chans.length);
+      if (ms > 1e-5) { energy += ms; blocks++; } // ignore near-silence (about -50 dB)
+    }
+    const rms = blocks ? Math.sqrt(energy / blocks) : 0;
+    const target = 0.12; // ≈ -18 dBFS, roughly where a voice sits
+    const g = rms > 0 ? Math.min(4, Math.max(0.25, target / rms)) : 1;
+    levelCache.set(buffer, g);
+    return g;
+  };
+
+  /** One live voice changer: mic in, processed stream out (+ music, soundboard, background, monitor). */
   class Engine {
     constructor(ctx) {
       this.ctx = ctx;
       this.onsound = null; // (key, isPlaying) => void
-      this.playing = new Map();
+      this.playing = new Map(); // key → newest playing instance
+      this.extra = new Map(); // key → older instances still playing ("play over" mode)
       this.micSource = null;
       this.musicSource = null;
+      this.settings = { ...E.DEFAULT_SETTINGS };
 
       this.chain = createVoiceChain(ctx);
       this.micIn = makeGain(ctx);
@@ -358,7 +383,10 @@
       this.fxOff = makeGain(ctx, 0);
       this.voiceVol = makeGain(ctx, 1);
       this.musicVol = makeGain(ctx, 0.5);
+      this.duck = makeGain(ctx, 1); // lowers the music while you talk
       this.soundVol = makeGain(ctx, 0.8);
+      this.soundMe = makeGain(ctx, 0.8); // "only I hear it" sounds
+      this.bgVol = makeGain(ctx, 0.3);
       this.master = makeGain(ctx, 1);
       this.limiter = ctx.createDynamicsCompressor();
       this.limiter.threshold.value = -6;
@@ -372,8 +400,9 @@
       this.chain.output.connect(this.fxOn).connect(this.voiceVol);
       this.micIn.connect(this.fxOff).connect(this.voiceVol);
       this.voiceVol.connect(this.master);
-      this.musicVol.connect(this.master);
+      this.musicVol.connect(this.duck).connect(this.master);
       this.soundVol.connect(this.master);
+      this.bgVol.connect(this.master);
       this.master.connect(this.limiter).connect(this.dest);
 
       // Monitor = what you hear yourself.
@@ -381,9 +410,11 @@
       this.fxSend = makeGain(ctx, 1);
       this.monitor = makeGain(ctx, 0.8);
       this.voiceVol.connect(this.selfSend).connect(this.monitor);
-      this.musicVol.connect(this.fxSend);
+      this.duck.connect(this.fxSend);
       this.soundVol.connect(this.fxSend);
+      this.bgVol.connect(this.fxSend);
       this.fxSend.connect(this.monitor);
+      this.soundMe.connect(this.monitor);
       this.monitorOn = false;
 
       this.inMeter = ctx.createAnalyser();
@@ -393,6 +424,10 @@
       this.micIn.connect(this.inMeter);
       this.limiter.connect(this.outMeter);
       this._meterBuf = new Float32Array(1024);
+
+      this.bg = { id: 'none', src: null };
+      this.duckTimer = 0;
+      this.ducked = false;
 
       this.chain.set(E.VOICE_DEFAULTS);
     }
@@ -432,28 +467,100 @@
       else this.monitor.disconnect();
     }
 
+    /** Looping ambience under your voice ('none' to stop). */
+    setBackground(id) {
+      if (id === this.bg.id) return;
+      if (this.bg.src) {
+        const old = this.bg.src;
+        try { old.stop(this.ctx.currentTime + 0.3); } catch (_) { /* already stopped */ }
+        setTimeout(() => old.disconnect(), 600);
+      }
+      this.bg = { id, src: null };
+      const buffer = E.makeBackground ? E.makeBackground(this.ctx, id) : null;
+      if (!buffer) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const fade = makeGain(this.ctx, 0);
+      src.connect(fade).connect(this.bgVol);
+      fade.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15);
+      src.start(0, Math.random() * buffer.duration);
+      this.bg.src = src;
+    }
+
+    /** Lower the music while the mic hears you talking. */
+    setDucking(on) {
+      const realtime = typeof OfflineAudioContext === 'undefined' || !(this.ctx instanceof OfflineAudioContext);
+      if (on && !this.duckTimer && realtime) {
+        let lastVoice = 0;
+        this.duckTimer = setInterval(() => {
+          const talking = !this.settings.micMuted && this.level('in') > 0.42; // ≈ -35 dB
+          const now = this.ctx.currentTime;
+          if (talking) lastVoice = now;
+          const want = talking || now - lastVoice < 0.4; // hold briefly between words
+          if (want !== this.ducked) {
+            this.ducked = want;
+            this.duck.gain.cancelScheduledValues(now);
+            this.duck.gain.setTargetAtTime(want ? 0.3 : 1, now, want ? 0.04 : 0.25);
+          }
+        }, 50);
+      }
+      if (!on && this.duckTimer) {
+        clearInterval(this.duckTimer);
+        this.duckTimer = 0;
+        this.ducked = false;
+        ramp(this.ctx, this.duck.gain, 1);
+      }
+    }
+
     /** Apply the shared settings object (+ the resolved voice). */
     apply(settings, voice) {
       const s = { ...E.DEFAULT_SETTINGS, ...settings };
+      this.settings = s;
       this.setEnabled(!!s.enabled);
       if (voice) this.setVoice(voice);
-      ramp(this.ctx, this.voiceVol.gain, s.voiceVolume);
+      ramp(this.ctx, this.voiceVol.gain, s.micMuted ? 0 : s.voiceVolume);
       ramp(this.ctx, this.musicVol.gain, s.musicVolume);
       ramp(this.ctx, this.soundVol.gain, s.soundVolume);
+      ramp(this.ctx, this.soundMe.gain, s.soundVolume);
+      ramp(this.ctx, this.bgVol.gain, s.backgroundVolume);
       ramp(this.ctx, this.selfSend.gain, s.hearSelf ? 1 : 0);
       ramp(this.ctx, this.fxSend.gain, s.hearSounds ? 1 : 0);
       ramp(this.ctx, this.monitor.gain, s.monitorVolume);
+      this.setBackground(s.backgroundId || 'none');
+      this.setDucking(!!s.duckMusic);
     }
 
-    playSound(key, buffer, volume = 1) {
-      this.stopSound(key);
+    /**
+     * Play a soundboard sound. opts: { volume, mode, loop, target }
+     *   mode: 'restart' (default) | 'overlap' (play over itself) | 'toggle' (press again to stop)
+     *   loop: keep repeating until pressed again    target: 'all' (default) | 'me' (only you hear it)
+     * Returns false if the press stopped the sound instead.
+     */
+    playSound(key, buffer, opts = {}) {
+      const o = typeof opts === 'number' ? { volume: opts } : opts;
+      const mode = o.mode || 'restart';
+      if ((mode === 'toggle' || o.loop) && this.playing.has(key)) {
+        this.stopSound(key);
+        return false;
+      }
+      if (mode === 'overlap' && this.playing.has(key)) {
+        if (!this.extra.has(key)) this.extra.set(key, new Set());
+        this.extra.get(key).add(this.playing.get(key));
+      } else {
+        this.stopSound(key);
+      }
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
-      const g = makeGain(this.ctx, volume);
-      src.connect(g).connect(this.soundVol);
-      const entry = { src, gain: g, startedAt: this.ctx.currentTime, duration: buffer.duration };
+      src.loop = !!o.loop;
+      const level = this.settings.levelSounds === false ? 1 : E.soundLevelGain(buffer);
+      const g = makeGain(this.ctx, (o.volume ?? 1) * level);
+      src.connect(g).connect(o.target === 'me' ? this.soundMe : this.soundVol);
+      const entry = { src, gain: g, startedAt: this.ctx.currentTime, duration: buffer.duration, loop: !!o.loop };
       src.onended = () => {
         g.disconnect();
+        const older = this.extra.get(key);
+        if (older && older.delete(entry)) return;
         if (this.playing.get(key) === entry) {
           this.playing.delete(key);
           this.onsound?.(key, false);
@@ -462,9 +569,17 @@
       this.playing.set(key, entry);
       src.start();
       this.onsound?.(key, true);
+      return true;
     }
 
     stopSound(key) {
+      const older = this.extra.get(key);
+      if (older) {
+        for (const e of older) {
+          try { e.src.stop(); } catch (_) { /* done */ }
+        }
+        this.extra.delete(key);
+      }
       const entry = this.playing.get(key);
       if (!entry) return;
       this.playing.delete(key);
@@ -473,14 +588,15 @@
     }
 
     stopSounds() {
-      for (const key of [...this.playing.keys()]) this.stopSound(key);
+      for (const key of new Set([...this.playing.keys(), ...this.extra.keys()])) this.stopSound(key);
     }
 
     /** 0..1 progress of a playing sound, or -1. */
     soundProgress(key) {
       const e = this.playing.get(key);
       if (!e) return -1;
-      return Math.min(1, (this.ctx.currentTime - e.startedAt) / e.duration);
+      const t = (this.ctx.currentTime - e.startedAt) / e.duration;
+      return e.loop ? t % 1 : Math.min(1, t);
     }
 
     /** Rough loudness 0..1 for meters. which = 'in' | 'out' */
@@ -493,10 +609,31 @@
       return Math.min(1, Math.max(0, (20 * Math.log10(rms + 1e-8) + 60) / 60)); // -60 dB..0 dB
     }
 
+    /** Record the changed voice (only your voice) for `seconds`, e.g. for "Test my voice". */
+    recordVoice(seconds) {
+      const tap = this.ctx.createMediaStreamDestination();
+      this.voiceVol.connect(tap);
+      const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const rec = new MediaRecorder(tap.stream, mime ? { mimeType: mime } : undefined);
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      const done = new Promise((resolve) => {
+        rec.onstop = () => {
+          this.voiceVol.disconnect(tap);
+          resolve(new Blob(chunks, { type: (rec.mimeType || mime || 'audio/webm').split(';')[0] }));
+        };
+      });
+      rec.start(250);
+      const timer = setTimeout(() => rec.state !== 'inactive' && rec.stop(), seconds * 1000);
+      return { done, stop: () => { clearTimeout(timer); if (rec.state !== 'inactive') rec.stop(); } };
+    }
+
     dispose() {
       this.stopSounds();
       this.setMic(null);
       this.setMusic(null);
+      this.setBackground('none');
+      this.setDucking(false);
       this.setMonitor(false);
       this.chain.dispose();
       this.master.disconnect();

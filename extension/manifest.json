@@ -37,6 +37,7 @@
       ],
       "js": [
         "shared/presets.js",
+        "shared/backgrounds.js",
         "shared/engine.js",
         "content/hook.js"
       ],
@@ -81,6 +82,15 @@
         "default": "Alt+Shift+N"
       },
       "description": "Switch to the next voice"
+    },
+    "toggle-mute": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Mute/unmute your voice"
+    },
+    "random-voice": {
+      "description": "Switch to a random voice"
     },
     "stop-sounds": {
       "suggested_key": {

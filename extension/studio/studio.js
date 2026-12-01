@@ -17,6 +17,8 @@
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>',
+    pinOn: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" fill="none"/><path d="M9 3h6l-1 6 4 4H6l4-4z"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
   };
 
@@ -116,41 +118,146 @@
 
   /* ================= rendering ================= */
 
+  const pinnedIds = () => (Array.isArray(settings.pinnedVoices) ? settings.pinnedVoices : E.DEFAULT_PINNED);
+  const isPinned = (id) => pinnedIds().includes(id);
+
+  async function setPinned(ids, on) {
+    const pins = pinnedIds().filter((x) => !ids.includes(x));
+    await E.updateSettings({ pinnedVoices: on ? [...pins, ...ids] : pins });
+  }
+
+  /** One voice card (used on the home screen and in the library). */
+  function voiceCard(v, { onPick } = {}) {
+    const item = el('div', { class: `voice${v.id === settings.voiceId ? ' active' : ''}`, 'data-voice': v.id });
+    const desc = v.builtin ? E.describeVoice(v) : `custom · ${E.describeVoice(v)}`;
+    const name = el('span', { class: 'name' }, v.name);
+    item.append(el('button', {
+      class: 'pick', type: 'button', title: `${v.name} · ${desc}`,
+      onclick: () => { E.updateSettings({ voiceId: v.id, enabled: true }); if (onPick) onPick(v); },
+    }, name, el('span', { class: 'desc' }, desc)));
+    const pinned = isPinned(v.id);
+    const tools = el('div', { class: 'voice-tools' },
+      el('button', {
+        class: `icon-btn pin${pinned ? ' on' : ''}`, type: 'button', icon: pinned ? ICON.pinOn : ICON.pin,
+        title: pinned ? 'Unpin from home' : 'Pin to home', 'aria-label': `${pinned ? 'Unpin' : 'Pin'} ${v.name}`,
+        onclick: () => setPinned([v.id], !pinned),
+      }),
+      el('button', {
+        class: 'icon-btn edit', type: 'button', icon: ICON.edit,
+        title: v.builtin ? 'Customize (saves a copy)' : 'Edit', 'aria-label': `Edit ${v.name}`,
+        onclick: () => openEditor(v, false),
+      }));
+    if (!v.builtin) {
+      tools.append(el('button', {
+        class: 'icon-btn remove', type: 'button', icon: ICON.trash, title: 'Remove', 'aria-label': `Remove ${v.name}`,
+        onclick: () => removeVoice(v.id),
+      }));
+    }
+    item.append(tools);
+    return item;
+  }
+
+  /** Home screen: your pinned voices (+ the current one if it isn't pinned). */
   function renderVoices() {
     const wrap = $('voices');
     wrap.textContent = '';
-    for (const v of E.allVoices(customVoices)) {
-      const item = el('div', { class: `voice${v.id === settings.voiceId ? ' active' : ''}` });
-      const desc = v.builtin ? E.describeVoice(v) : `custom · ${E.describeVoice(v)}`;
-      item.append(
-        el('button', { class: 'pick', type: 'button', title: `${v.name} · ${desc}`, onclick: () => E.updateSettings({ voiceId: v.id, enabled: true }) },
-          el('span', { class: 'name' }, v.name), el('span', { class: 'desc' }, desc)),
-      );
-      const tools = el('div', { class: 'voice-tools' },
-        el('button', {
-          class: 'icon-btn edit', type: 'button', icon: ICON.edit,
-          title: v.builtin ? 'Customize (saves a copy)' : 'Edit', 'aria-label': `Edit ${v.name}`,
-          onclick: () => openEditor(v, false),
-        }));
-      if (!v.builtin) {
-        tools.append(el('button', {
-          class: 'icon-btn remove', type: 'button', icon: ICON.trash, title: 'Remove', 'aria-label': `Remove ${v.name}`,
-          onclick: () => removeVoice(v.id),
-        }));
+    const all = E.allVoices(customVoices);
+    const list = pinnedIds().map((id) => all.find((v) => v.id === id)).filter(Boolean);
+    const cur = currentVoice();
+    if (!list.includes(cur)) list.push(cur);
+    for (const v of list) wrap.append(voiceCard(v));
+    const more = all.length - list.length;
+    wrap.append(el('button', { class: 'more-card', type: 'button', onclick: () => openLibrary() },
+      more > 0 ? `+ ${more} more in the library` : 'Open the voice library'));
+    if ($('libraryDlg').open) renderLibrary();
+  }
+
+  let libCat = 'all';
+  function renderLibrary() {
+    const all = E.allVoices(customVoices);
+    const q = $('librarySearch').value.trim().toLowerCase();
+    const groups = [{ id: 'all', name: 'All' }, { id: 'pinned', name: 'Pinned' }];
+    if (customVoices.length) groups.push({ id: 'custom', name: 'My voices' });
+    groups.push(...E.VOICE_CATEGORIES);
+    const inGroup = (v, g) => g === 'all' || (g === 'pinned' ? isPinned(v.id) : g === 'custom' ? !v.builtin : v.builtin && v.category === g);
+    const cats = $('libraryCats');
+    cats.textContent = '';
+    for (const g of groups) {
+      const n = all.filter((v) => inGroup(v, g.id)).length;
+      cats.append(el('button', { class: `chip${libCat === g.id ? ' active' : ''}`, type: 'button', onclick: () => { libCat = g.id; renderLibrary(); } },
+        g.name, el('span', { class: 'count' }, String(n))));
+    }
+    const matches = (v) => !q || `${v.name} ${E.describeVoice(v)} ${(E.VOICE_CATEGORIES.find((c) => c.id === v.category) || {}).name || ''}`.toLowerCase().includes(q);
+    const grid = $('libraryGrid');
+    grid.textContent = '';
+    const list = all.filter((v) => inGroup(v, libCat) && matches(v));
+    if (!list.length) grid.append(el('div', { class: 'empty' }, 'No voices match.'));
+    if (libCat === 'all' && !q) {
+      // Grouped by category for browsing.
+      const sections = [...(customVoices.length ? [{ id: 'custom', name: 'My voices' }] : []), ...E.VOICE_CATEGORIES];
+      for (const sec of sections) {
+        const items = list.filter((v) => inGroup(v, sec.id));
+        if (!items.length) continue;
+        grid.append(el('div', { class: 'lib-group' }, sec.name));
+        for (const v of items) grid.append(voiceCard(v));
       }
-      item.append(tools);
-      wrap.append(item);
+    } else {
+      for (const v of list) grid.append(voiceCard(v));
     }
   }
 
+  function openLibrary() {
+    $('librarySearch').value = '';
+    libCat = 'all';
+    renderLibrary();
+    $('libraryDlg').showModal();
+    $('librarySearch').focus();
+  }
+
+  function randomVoice() {
+    const all = E.allVoices(customVoices).filter((v) => v.id !== settings.voiceId);
+    const v = all[Math.floor(Math.random() * all.length)];
+    E.updateSettings({ voiceId: v.id, enabled: true });
+    toast(`Voice: ${v.name}`);
+  }
+
+  let soundCat = 'all';
+  const soundCategories = () => [...new Set(sounds.map((x) => (x.cat || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+  function renderSoundToolbar() {
+    const cats = soundCategories();
+    const show = sounds.length >= 6 || cats.length > 0;
+    $('soundToolbar').hidden = !show;
+    if (soundCat !== 'all' && !cats.includes(soundCat)) soundCat = 'all';
+    const wrap = $('soundCats');
+    wrap.textContent = '';
+    wrap.hidden = !cats.length;
+    for (const c of ['all', ...cats]) {
+      wrap.append(el('button', { class: `chip${soundCat === c ? ' active' : ''}`, type: 'button', onclick: () => { soundCat = c; renderPads(); } },
+        c === 'all' ? 'All' : c));
+    }
+    const list = $('soundCatList');
+    list.textContent = '';
+    for (const c of cats) list.append(el('option', { value: c }));
+  }
+
   function renderPads() {
+    renderSoundToolbar();
     const wrap = $('pads');
     wrap.textContent = '';
-    sounds.forEach((s) => {
+    const q = $('soundSearch').value.trim().toLowerCase();
+    const visible = sounds.filter((x) => (soundCat === 'all' || (x.cat || '') === soundCat) && (!q || x.name.toLowerCase().includes(q)));
+    if (sounds.length && !visible.length) wrap.append(el('div', { class: 'empty' }, 'No sounds match.'));
+    visible.forEach((s) => {
       const pad = el('div', { class: 'pad', 'data-id': s.id });
       const hit = el('button', { class: 'hit', type: 'button', title: `Play ${s.name}`, onclick: () => playSound(s.id) }, s.name);
       pad.append(hit);
       if (s.key) pad.append(el('span', { class: 'key' }, comboText(normCombo(s.key))));
+      const flags = [];
+      if (s.loop) flags.push('↻');
+      if (s.target === 'me') flags.push('🎧');
+      if (s.mode === 'overlap') flags.push('⧉');
+      if (flags.length) pad.append(el('span', { class: 'flags', title: [s.loop && 'Loops', s.target === 'me' && 'Only you hear it', s.mode === 'overlap' && 'Plays copies on top'].filter(Boolean).join(' · ') }, flags.join(' ')));
       pad.append(el('div', { class: 'pad-actions' },
         el('button', {
           class: 'act edit', type: 'button', icon: ICON.edit, title: 'Rename, volume, key or trim', 'aria-label': `Edit ${s.name}`,
@@ -167,19 +274,31 @@
       wrap.append(pad);
     });
     wrap.append(el('button', { class: 'pad add', type: 'button', onclick: () => $('soundFile').click() }, '+ Add sounds'));
+    if (!sounds.length) wrap.append(el('button', { class: 'pad add', type: 'button', onclick: () => { renderSfx(); $('sfxDlg').showModal(); } }, '+ Free sounds'));
   }
 
   function renderSettings() {
-    for (const key of ['enabled', 'hearSelf', 'hearSounds', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode']) {
-      $(key).checked = !!settings[key];
-    }
+    for (const key of TOGGLES) $(key).checked = !!settings[key];
+    $('muteBtn').classList.toggle('muted', !!settings.micMuted);
+    $('muteBtn').textContent = settings.micMuted ? 'Unmute mic' : 'Mute mic';
+    if (document.activeElement !== $('backgroundId')) $('backgroundId').value = settings.backgroundId || 'none';
+    renderStatus();
     $('fxState').textContent = settings.enabled ? 'On' : 'Off';
     $('fxState').classList.toggle('off', !settings.enabled);
-    for (const key of ['voiceVolume', 'musicVolume', 'soundVolume', 'monitorVolume']) {
+    for (const key of SLIDERS) {
       const input = $(key);
       if (document.activeElement !== input) input.value = settings[key];
       showValue(input);
     }
+  }
+
+  const TOGGLES = ['enabled', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds'];
+  const SLIDERS = ['voiceVolume', 'musicVolume', 'soundVolume', 'monitorVolume', 'backgroundVolume'];
+
+  function renderStatus() {
+    const muted = !!settings.micMuted;
+    $('statusText').textContent = live.running ? (muted ? 'Live · Muted' : 'Live') : muted ? 'Not live · Muted' : 'Not live';
+    $('statusText').parentElement.classList.toggle('muted', muted);
   }
 
   const showValue = (input) => {
@@ -194,7 +313,7 @@
     btn.classList.toggle('primary', !live.running);
     btn.classList.toggle('live', live.running);
     $('statusDot').classList.toggle('on', live.running);
-    $('statusText').textContent = live.running ? 'Live' : 'Not live';
+    renderStatus();
     document.title = live.running ? 'Live · Voice Changer Studio' : 'Voice Changer Studio';
     if (!live.running) {
       $('meterIn').style.width = '0';
@@ -316,8 +435,12 @@
 
   /* ================= live engine ================= */
 
+  let holdActive = false; // the "hold for voice effect" key is down
   function applyToEngine() {
-    if (live.engine) live.engine.apply(settings, editing ? editing.draft : currentVoice());
+    if (!live.engine) return;
+    const holdMode = !!shortcuts().holdEffect;
+    const s = holdMode ? { ...settings, enabled: settings.enabled && holdActive } : settings;
+    live.engine.apply(s, editing ? editing.draft : currentVoice());
   }
 
   async function start() {
@@ -559,8 +682,10 @@
     if (!meta) return;
     const ctx = live.ctx;
     const buf = await decoded(ctx, cmd.id);
-    if (buf && live.running && live.ctx === ctx) live.engine.playSound(cmd.id, buf, meta.volume ?? 1);
+    if (buf && live.running && live.ctx === ctx) live.engine.playSound(cmd.id, buf, soundOpts(meta));
   }
+
+  const soundOpts = (meta) => ({ volume: meta.volume ?? 1, mode: meta.mode || 'restart', loop: !!meta.loop, target: meta.target || 'all' });
 
   const cleanName = (file) => file.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 40) || 'Sound';
   // The file's type decides (".webm" can be audio or video); with no type, video extensions count as video.
@@ -944,6 +1069,10 @@
     $('soundName').value = s.name;
     $('soundVol').value = s.volume ?? 1;
     showValue($('soundVol'));
+    $('soundCat').value = s.cat || '';
+    $('soundMode').value = s.mode || 'restart';
+    $('soundTarget').value = s.target || 'all';
+    $('soundLoop').checked = !!s.loop;
     editingSoundKey = normCombo(s.key);
     $('soundKeyField').textContent = '';
     $('soundKeyField').append(keyRecorder({ value: editingSoundKey, onChange: (c) => { editingSoundKey = c; } }));
@@ -958,7 +1087,14 @@
     const id = editingSoundId;
     const s = sounds.find((x) => x.id === id);
     if (!s) return;
-    const patch = { name: $('soundName').value.trim().slice(0, 40) || s.name, volume: Number($('soundVol').value) };
+    const patch = {
+      name: $('soundName').value.trim().slice(0, 40) || s.name,
+      volume: Number($('soundVol').value),
+      cat: $('soundCat').value.trim().slice(0, 24),
+      mode: $('soundMode').value,
+      target: $('soundTarget').value,
+      loop: $('soundLoop').checked,
+    };
     await E.store.set({ sounds: sounds.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
     if (editingSoundKey !== normCombo(s.key)) await setBinding({ type: 'sound', id }, editingSoundKey);
   }
@@ -1053,7 +1189,7 @@
     const list = exists ? customVoices.map((v) => (v.id === voice.id ? voice : v)) : [...customVoices, voice];
     editing = null;
     await E.store.set({ customVoices: list });
-    await E.updateSettings({ voiceId: voice.id, enabled: true });
+    await E.updateSettings({ voiceId: voice.id, enabled: true, ...(exists || isPinned(voice.id) ? {} : { pinnedVoices: [...pinnedIds(), voice.id] }) });
     toast(`Saved “${voice.name}”.`);
   }
 
@@ -1065,7 +1201,7 @@
       $('editorDlg').close();
     }
     await E.store.set({ customVoices: customVoices.filter((x) => x.id !== id) });
-    if (settings.voiceId === id) await E.updateSettings({ voiceId: 'natural' });
+    await E.updateSettings({ pinnedVoices: pinnedIds().filter((x) => x !== id), ...(settings.voiceId === id ? { voiceId: 'natural' } : {}) });
     toast(`Removed “${v.name}”.`);
   }
 
@@ -1099,7 +1235,7 @@
     }
     if (!voices.length) return toast('No voices found.');
     await E.store.set({ customVoices: [...customVoices, ...voices] });
-    await E.updateSettings({ voiceId: voices[voices.length - 1].id, enabled: true });
+    await E.updateSettings({ voiceId: voices[voices.length - 1].id, enabled: true, pinnedVoices: [...pinnedIds(), ...voices.map((v) => v.id)] });
     $('importDlg').close();
     $('importText').value = '';
     toast(`Imported ${voices.length} voice${voices.length > 1 ? 's' : ''}.`);
@@ -1160,8 +1296,11 @@
     { id: 'toggleEffect', label: 'Voice effect on/off', run: () => E.updateSettings({ enabled: !settings.enabled }) },
     { id: 'nextVoice', label: 'Next voice', run: () => cycleVoice(1) },
     { id: 'prevVoice', label: 'Previous voice', run: () => cycleVoice(-1) },
+    { id: 'randomVoice', label: 'Random voice', run: () => randomVoice() },
+    { id: 'muteMic', label: 'Mute / unmute mic', run: () => E.updateSettings({ micMuted: !settings.micMuted }) },
     { id: 'stopSounds', label: 'Stop all sounds', run: () => stopAll() },
     { id: 'startStop', label: 'Start / Stop the voice changer', run: () => (live.running ? stop() : start()) },
+    { id: 'holdEffect', label: 'Hold for voice effect (push-to-change)', hint: 'When set, the voice effect is only on while you hold this key.', run: () => {} },
   ];
   const shortcuts = () => ({ ...E.DEFAULT_SETTINGS.shortcuts, ...(settings.shortcuts || {}) });
 
@@ -1225,14 +1364,18 @@
     return btn;
   }
 
-  /** Give a combo to one action or sound, taking it away from anything else that had it. */
+  /** Give a combo to one action, voice or sound, taking it away from anything else that had it. */
   async function setBinding(owner, combo) {
     const sc = shortcuts();
+    const vk = { ...(settings.voiceKeys || {}) };
     let list = sounds;
     const taken = [];
     if (combo) {
       for (const a of ACTIONS) {
         if (sc[a.id] === combo && !(owner.type === 'action' && owner.id === a.id)) { sc[a.id] = ''; taken.push(a.label); }
+      }
+      for (const [vid, c] of Object.entries(vk)) {
+        if (c === combo && !(owner.type === 'voice' && owner.id === vid)) { delete vk[vid]; taken.push(`“${E.findVoice(vid, customVoices).name}”`); }
       }
       list = list.map((x) => {
         if (normCombo(x.key) === combo && !(owner.type === 'sound' && owner.id === x.id)) { taken.push(`“${x.name}”`); return { ...x, key: '' }; }
@@ -1240,9 +1383,10 @@
       });
     }
     if (owner.type === 'action') sc[owner.id] = combo;
+    else if (owner.type === 'voice') { if (combo) vk[owner.id] = combo; else delete vk[owner.id]; }
     else list = list.map((x) => (x.id === owner.id ? { ...x, key: combo } : x));
     if (list !== sounds) await E.store.set({ sounds: list });
-    await E.updateSettings({ shortcuts: sc });
+    await E.updateSettings({ shortcuts: sc, voiceKeys: vk });
     if (taken.length) toast(`${comboText(combo)} was used for ${taken.join(', ')}. It's moved here now.`);
   }
 
@@ -1257,7 +1401,22 @@
       if (sc[a.id] !== def) {
         controls.append(el('button', { type: 'button', class: 'btn ghost sm', title: `Back to ${comboText(def)}`, onclick: () => setBinding({ type: 'action', id: a.id }, def) }, 'Reset'));
       }
-      wrap.append(el('div', { class: 'set-row', 'data-action': a.id }, el('div', { class: 'set-label' }, a.label), controls));
+      const label = a.hint ? el('div', {}, el('div', { class: 'set-label' }, a.label), el('div', { class: 'hint' }, a.hint)) : el('div', { class: 'set-label' }, a.label);
+      wrap.append(el('div', { class: 'set-row', 'data-action': a.id }, label, controls));
+    }
+  }
+
+  function renderVoiceShortcuts() {
+    const wrap = $('voiceShortcuts');
+    wrap.textContent = '';
+    const all = E.allVoices(customVoices);
+    const vk = settings.voiceKeys || {};
+    const list = pinnedIds().map((id) => all.find((v) => v.id === id)).filter(Boolean);
+    for (const v of all) if (vk[v.id] && !list.includes(v)) list.push(v); // voices with keys stay listed
+    if (!list.length) return wrap.append(el('div', { class: 'set-empty' }, 'Pin voices in the Voice library to give them keys.'));
+    for (const v of list) {
+      wrap.append(el('div', { class: 'set-row', 'data-voice': v.id }, el('div', { class: 'set-label' }, v.name),
+        el('div', { class: 'controls' }, keyRecorder({ value: vk[v.id] || '', label: `Key for ${v.name}`, onChange: (c) => setBinding({ type: 'voice', id: v.id }, c) }))));
     }
   }
 
@@ -1336,6 +1495,7 @@
 
   function openSettings(tab = 'shortcuts') {
     renderTabShortcuts();
+    renderVoiceShortcuts();
     renderSoundShortcuts();
     renderBrowserShortcuts().catch(() => {});
     const meta = document.querySelector('meta[name="ebvc-version"]');
@@ -1431,6 +1591,167 @@
     $('deleteAllBtn').addEventListener('click', deleteEverything);
   }
 
+  /* ================= mute, test, background, recording ================= */
+
+  /** Record any audio stream with MediaRecorder: { done: Promise<Blob>, stop() }. */
+  function recordStream(stream, seconds) {
+    const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const done = new Promise((resolve) => {
+      rec.onstop = () => resolve(new Blob(chunks, { type: (rec.mimeType || mime || 'audio/webm').split(';')[0] }));
+    });
+    rec.start(250);
+    const timer = setTimeout(() => rec.state !== 'inactive' && rec.stop(), seconds * 1000);
+    return { done, stop: () => { clearTimeout(timer); if (rec.state !== 'inactive') rec.stop(); } };
+  }
+
+  let testing = false;
+  async function testVoice() {
+    if (testing) return;
+    if (!live.running) await start();
+    if (!live.running) return;
+    testing = true;
+    const btn = $('testVoiceBtn');
+    btn.disabled = true;
+    try {
+      const r = live.engine.recordVoice(4);
+      for (let n = 4; n > 0; n--) {
+        btn.textContent = `Talk now… ${n}`;
+        await new Promise((res) => setTimeout(res, 1000));
+      }
+      const blob = await r.done;
+      btn.textContent = 'Playing back…';
+      const audio = new Audio(URL.createObjectURL(blob)); // plays to your speakers/headphones only
+      await audio.play().catch(() => {});
+      await new Promise((res) => { audio.onended = res; audio.onerror = res; setTimeout(res, 6000); });
+      URL.revokeObjectURL(audio.src);
+    } finally {
+      testing = false;
+      btn.disabled = false;
+      btn.textContent = 'Test my voice';
+    }
+  }
+
+  let recording = null; // { stop, done, timer, started, cleanup }
+  function fmtShort(sec) {
+    return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  }
+  function renderRecording() {
+    const on = !!recording;
+    $('recordToggle').classList.toggle('recording', on);
+    $('recordLabel').textContent = on ? 'Stop' : 'Start recording';
+    $('recordSource').disabled = on;
+    if (!on) $('recordTime').textContent = `0:00 / ${fmtShort(MAX_CLIP_SECONDS)}`;
+  }
+  async function startRecordingSound() {
+    const source = $('recordSource').value;
+    try {
+      if (source === 'fx') {
+        if (!live.running) await start();
+        if (!live.running) return;
+        const r = live.engine.recordVoice(MAX_CLIP_SECONDS);
+        recording = { ...r, cleanup: () => {} };
+      } else {
+        const stream = await md.getUserMedia({ audio: { echoCancellation: settings.echoCancellation, noiseSuppression: settings.noiseSuppression, autoGainControl: settings.autoGainControl } });
+        const r = recordStream(stream, MAX_CLIP_SECONDS);
+        recording = { ...r, cleanup: () => stream.getTracks().forEach((t) => t.stop()) };
+      }
+    } catch (err) {
+      recording = null;
+      renderRecording();
+      return toast(errText(err));
+    }
+    recording.started = performance.now();
+    recording.timer = setInterval(() => {
+      const sec = (performance.now() - recording.started) / 1000;
+      $('recordTime').textContent = `${fmtShort(sec)} / ${fmtShort(MAX_CLIP_SECONDS)}`;
+      if (sec >= MAX_CLIP_SECONDS) finishRecordingSound();
+    }, 200);
+    recording.done.then(() => { if (recording) finishRecordingSound(); });
+    renderRecording();
+  }
+  async function finishRecordingSound(discard = false) {
+    const r = recording;
+    if (!r) return;
+    recording = null;
+    clearInterval(r.timer);
+    r.stop();
+    const blob = await r.done;
+    r.cleanup();
+    renderRecording();
+    if (discard) return;
+    if ($('recordDlg').open) $('recordDlg').close();
+    if (blob.size < 1000) return toast('Nothing was recorded.');
+    const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
+    addSoundFiles([new File([blob], `recording.${ext}`, { type: blob.type || 'audio/webm' })], { title: 'Add recorded sound', name: 'My recording' });
+  }
+
+  /* ---------- free sound library ---------- */
+
+  const sfxAdded = (id) => sounds.some((x) => x.sfx === id);
+  function renderSfx() {
+    const wrap = $('sfxList');
+    wrap.textContent = '';
+    for (const sfx of E.SFX) {
+      const item = el('div', { class: 'sfx-item', 'data-sfx': sfx.id }, el('span', { class: 'sfx-name' }, sfx.name),
+        el('button', { class: 'btn ghost sm', type: 'button', title: `Preview ${sfx.name}`, onclick: () => previewSfx(sfx.id) }, 'Play'));
+      if (sfxAdded(sfx.id)) item.append(el('span', { class: 'added' }, 'Added'));
+      else item.append(el('button', { class: 'btn sm', type: 'button', onclick: () => addSfx([sfx.id]) }, 'Add'));
+      wrap.append(item);
+    }
+    $('sfxAddAll').disabled = E.SFX.every((x) => sfxAdded(x.id));
+  }
+  async function previewSfx(id) {
+    const buf = await E.renderSfx(id);
+    if (!preview) preview = { ctx: E.createContext(), sources: new Set() };
+    await preview.ctx.resume();
+    const src = preview.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = preview.ctx.createGain();
+    g.gain.value = settings.soundVolume;
+    src.connect(g).connect(preview.ctx.destination);
+    src.onended = () => preview && preview.sources.delete(src);
+    preview.sources.add(src);
+    src.start();
+  }
+  async function addSfx(ids) {
+    const todo = ids.filter((id) => !sfxAdded(id));
+    if (!todo.length) return;
+    const sets = {};
+    const entries = [];
+    for (const id of todo) {
+      const buf = await E.renderSfx(id);
+      const sid = E.uid('s');
+      sets[`sound:${sid}`] = { mime: 'audio/wav', data: E.bufferToBase64(encodeWav(buf, 0, buf.duration)) };
+      entries.push({ id: sid, name: E.SFX.find((x) => x.id === id).name, volume: 1, key: '', cat: 'Starter', sfx: id });
+    }
+    await E.store.set(sets);
+    const r = await E.store.get('sounds');
+    await E.store.set({ sounds: [...(Array.isArray(r.sounds) ? r.sounds : []), ...entries] });
+    toast(`Added ${entries.length} sound${entries.length > 1 ? 's' : ''}.`);
+  }
+
+  function bindLiveExtras() {
+    $('sfxBtn').addEventListener('click', () => { renderSfx(); $('sfxDlg').showModal(); });
+    $('sfxAddAll').addEventListener('click', () => addSfx(E.SFX.map((x) => x.id)));
+    $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !settings.micMuted }));
+    $('testVoiceBtn').addEventListener('click', () => testVoice().catch((err) => toast(errText(err))));
+    const bg = $('backgroundId');
+    for (const b of E.BACKGROUNDS) bg.append(el('option', { value: b.id }, b.name));
+    bg.value = settings.backgroundId || 'none';
+    bg.addEventListener('change', () => E.updateSettings({ backgroundId: bg.value }));
+    $('randomVoiceBtn').addEventListener('click', randomVoice);
+    $('libraryBtn').addEventListener('click', openLibrary);
+    $('librarySearch').addEventListener('input', renderLibrary);
+    $('libraryDlg').addEventListener('close', () => { $('libraryGrid').textContent = ''; });
+    $('soundSearch').addEventListener('input', renderPads);
+    $('recordBtn').addEventListener('click', () => { renderRecording(); $('recordDlg').showModal(); });
+    $('recordToggle').addEventListener('click', () => (recording ? finishRecordingSound() : startRecordingSound()));
+    $('recordDlg').addEventListener('close', () => { if (recording) finishRecordingSound(true); });
+  }
+
   /* ================= wiring ================= */
 
   function onStoreChange(changes) {
@@ -1439,7 +1760,7 @@
       settings = { ...E.DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       renderSettings();
       applyToEngine();
-      if (prev.voiceId !== settings.voiceId) renderVoices();
+      if (prev.voiceId !== settings.voiceId || JSON.stringify(prev.pinnedVoices) !== JSON.stringify(settings.pinnedVoices)) renderVoices();
       if (live.running && ['micDeviceLabel', 'noiseSuppression', 'echoCancellation', 'autoGainControl'].some((k) => prev[k] !== settings[k])) {
         openMic().catch((err) => toast(errText(err)));
       }
@@ -1456,8 +1777,12 @@
       sounds = changes.sounds.newValue || [];
       renderPads();
       if ($('settingsDlg').open && !recordingKeys) renderSoundShortcuts();
+      if ($('sfxDlg').open) renderSfx();
     }
-    if (changes.settings && $('settingsDlg').open && !recordingKeys) renderTabShortcuts();
+    if (changes.settings && $('settingsDlg').open && !recordingKeys) {
+      renderTabShortcuts();
+      renderVoiceShortcuts();
+    }
     if (changes.cmd && changes.cmd.newValue) handleCommand(changes.cmd.newValue);
     if (changes.ytClip && changes.ytClip.newValue) takeYouTubeClip(changes.ytClip.newValue);
   }
@@ -1466,10 +1791,10 @@
     $('startBtn').addEventListener('click', () => (live.running ? stop() : start()));
     $('setupBtn').addEventListener('click', openSetup);
 
-    for (const key of ['enabled', 'hearSelf', 'hearSounds', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode']) {
+    for (const key of TOGGLES) {
       $(key).addEventListener('change', (e) => E.updateSettings({ [key]: e.target.checked }));
     }
-    for (const key of ['voiceVolume', 'musicVolume', 'soundVolume', 'monitorVolume']) {
+    for (const key of SLIDERS) {
       const input = $(key);
       input.addEventListener('input', () => {
         settings[key] = Number(input.value); // live while dragging, saved on release
@@ -1579,10 +1904,24 @@
       const combo = comboFromEvent(e);
       if (!combo) return;
       const sc = shortcuts();
-      const action = ACTIONS.find((a) => sc[a.id] === combo);
+      if (sc.holdEffect && combo === sc.holdEffect) {
+        e.preventDefault();
+        if (!holdActive) { holdActive = true; applyToEngine(); }
+        return;
+      }
+      const action = ACTIONS.find((a) => a.id !== 'holdEffect' && sc[a.id] === combo);
       if (action) {
         e.preventDefault();
         action.run();
+        return;
+      }
+      const vk = settings.voiceKeys || {};
+      const vid = Object.keys(vk).find((id) => vk[id] === combo);
+      if (vid) {
+        e.preventDefault();
+        const v = E.findVoice(vid, customVoices);
+        E.updateSettings({ voiceId: v.id, enabled: true });
+        toast(`Voice: ${v.name}`);
         return;
       }
       const s = sounds.find((x) => normCombo(x.key) === combo);
@@ -1592,6 +1931,18 @@
       }
     });
     bindSettings();
+    // Releasing the "hold for voice effect" key (or leaving the tab) turns the effect back off.
+    const releaseHold = () => { if (holdActive) { holdActive = false; applyToEngine(); } };
+    document.addEventListener('keyup', (e) => {
+      const hold = shortcuts().holdEffect;
+      if (!hold || !holdActive) return;
+      const mainKey = hold.split('+').pop();
+      const k = comboFromEvent({ ...e, key: e.key, code: e.code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false });
+      const released = k === mainKey || (e.key === 'Shift' && hold.includes('Shift')) || (e.key === 'Control' && hold.includes('Ctrl')) || (e.key === 'Alt' && hold.includes('Alt'));
+      if (released) releaseHold();
+    });
+    window.addEventListener('blur', releaseHold);
+    bindLiveExtras();
 
     // drag & drop audio files anywhere
     let depth = 0;
@@ -1666,7 +2017,7 @@
   }
 
   // Exposed for automated tests only.
-  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings };
+  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings, openLibrary };
 
   init();
 })();

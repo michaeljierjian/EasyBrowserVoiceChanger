@@ -26,6 +26,11 @@
       return E.updateSettings({ voiceId: all[(i + 1) % all.length].id, enabled: true });
     }
     if (command === 'stop-sounds') return E.sendCommand({ type: 'stop' });
+    if (command === 'toggle-mute') return E.updateSettings({ micMuted: !settings.micMuted });
+    if (command === 'random-voice') {
+      const all = E.allVoices(customVoices).filter((v) => v.id !== settings.voiceId);
+      return E.updateSettings({ voiceId: all[Math.floor(Math.random() * all.length)].id, enabled: true });
+    }
     const m = /^sound-(\d+)$/.exec(command);
     const sound = m && sounds[Number(m[1]) - 1];
     if (sound) E.sendCommand({ type: 'play', id: sound.id });
@@ -50,7 +55,7 @@
   async function updateBadge() {
     const { settings } = await E.loadState();
     const off = !settings.enabled;
-    await api.action.setBadgeText({ text: off ? 'off' : '' });
+    await api.action.setBadgeText({ text: settings.micMuted ? 'mute' : off ? 'off' : '' });
     await api.action.setBadgeBackgroundColor({ color: '#71717a' });
   }
 })();
