@@ -25,7 +25,7 @@
 .section-head .actions { display: flex; gap: 6px; }
 
 .voice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.pad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.pad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .pad-hint { margin-top: 10px; }
 
 .meters { margin-top: 14px; }
@@ -79,3 +79,11 @@ body.dragging .drop-overlay { display: grid; }
 .trim-times input { width: 92px; }
 #trimHint { margin-top: 10px; }
 #trimHint:empty { display: none; }
+
+/* "new version" banner (hosted Studio only) */
+.update-banner {
+  position: fixed; left: 50%; top: 68px; transform: translateX(-50%); z-index: 45;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15); font-size: 13px;
+}

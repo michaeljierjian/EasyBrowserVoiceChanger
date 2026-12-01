@@ -140,25 +140,30 @@ input[type="range"]::-moz-range-thumb {
   display: block; width: 100%; padding: 11px 12px; text-align: left; border: 0; border-radius: 12px;
   background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
-.voice .name { display: block; font-weight: 600; font-size: 13.5px; padding-right: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice .name { display: block; font-weight: 600; font-size: 13.5px; padding-right: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice .desc { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.voice .edit { position: absolute; top: 6px; right: 6px; opacity: 0; }
-.voice:hover .edit, .voice .edit:focus-visible { opacity: 1; }
+.voice .voice-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; }
+.voice .voice-tools .icon-btn { width: 28px; height: 26px; color: var(--muted); }
+.voice .voice-tools .icon-btn:hover { color: var(--text); background: var(--surface-2); }
+.voice .voice-tools .remove:hover { color: var(--danger); }
+.voice:has(.remove) .name { padding-right: 58px; }
 
 /* ---------- soundboard pads ---------- */
 .pad {
-  position: relative; min-height: 78px; border: 1px solid var(--border); border-radius: 12px;
-  background: var(--surface); overflow: hidden; transition: border-color 0.12s, transform 0.06s;
+  position: relative; display: flex; flex-direction: column; min-height: 104px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden;
+  transition: border-color 0.12s;
 }
 .pad:hover { border-color: var(--border-strong); }
-.pad:active { transform: scale(0.98); }
 .pad.playing { border-color: var(--accent); }
 .pad .hit, .pad.add {
-  display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 76px;
-  padding: 18px 12px 12px; border: 0; background: transparent; color: var(--text);
-  font: inherit; font-weight: 500; font-size: 13px; text-align: center; word-break: break-word; cursor: pointer;
+  position: relative; display: flex; align-items: center; justify-content: center; flex: 1; width: 100%; min-height: 64px;
+  padding: 18px 12px 10px; border: 0; background: transparent; color: var(--text);
+  font: inherit; font-weight: 500; font-size: 13.5px; text-align: center; word-break: break-word; cursor: pointer;
+  transition: transform 0.06s;
 }
-.pad::after {
+.pad .hit:active { transform: scale(0.97); }
+.pad .hit::after {
   content: ""; position: absolute; left: 0; bottom: 0; height: 3px; pointer-events: none;
   width: calc(var(--p, 0) * 100%); background: var(--accent);
 }
@@ -166,11 +171,18 @@ input[type="range"]::-moz-range-thumb {
   position: absolute; top: 6px; left: 7px; min-width: 18px; padding: 0 4px; border-radius: 5px; pointer-events: none;
   background: var(--surface-2); color: var(--muted); font: 600 10.5px/18px var(--mono); text-transform: uppercase; text-align: center;
 }
-.pad .more { position: absolute; top: 3px; right: 3px; opacity: 0.55; }
-.pad:hover .more, .pad .more:focus-visible { opacity: 1; }
-.pad.add { border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--muted); }
+.pad-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
+.pad .act {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 6px;
+  border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.pad .act + .act { border-left: 1px solid var(--border); }
+.pad .act svg { width: 14px; height: 14px; flex: none; }
+.pad .act:hover { background: var(--surface-2); }
+.pad .act.remove { color: var(--danger); }
+.pad .act.remove:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.pad.add { min-height: 104px; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--muted); }
 .pad.add:hover { color: var(--text); border-color: var(--accent); }
-@media (hover: none) { .voice .edit, .pad .more { opacity: 1; } }
 
 /* ---------- meters ---------- */
 .meter { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }

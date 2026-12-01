@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ebvc-studio" content="1">
+  <meta name="ebvc-version" content="1.1.1">
   <title>Voice Changer Studio</title>
-  <link rel="icon" href="../icons/icon-32.png">
-  <link rel="stylesheet" href="../shared/ui.css">
-  <link rel="stylesheet" href="studio.css">
+  <link rel="icon" href="../icons/icon-32.png?v=1.1.1">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.1.1">
+  <link rel="stylesheet" href="studio.css?v=1.1.1">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="../icons/icon-32.png" alt="" width="22" height="22">
+      <img src="../icons/icon-32.png?v=1.1.1" alt="" width="22" height="22">
       <span>Voice Changer</span>
     </div>
     <div class="topbar-right">
@@ -41,7 +42,7 @@
         </div>
       </div>
       <div class="pad-grid" id="pads"></div>
-      <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them. You can trim each one before it's saved. Click ⋯ (or right-click a sound) to rename, trim or remove it. Press a sound's key to play it while this tab is focused.</p>
+      <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them. You can trim each one before it's saved. Use Edit to rename, trim or set a key, and Remove to delete a sound. Press a sound's key to play it while this tab is focused.</p>
       <input type="file" id="soundFile" accept="audio/*,video/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus,.mp4,.m4v,.mov,.mkv" multiple hidden>
     </section>
 
@@ -117,7 +118,7 @@
       </div>
       <div class="dlg-body" id="editorBody"></div>
       <div class="dlg-foot">
-        <button type="button" class="btn ghost sm danger" id="deleteVoiceBtn">Delete</button>
+        <button type="button" class="btn ghost sm danger" id="deleteVoiceBtn">Remove</button>
         <button type="button" class="btn ghost sm" id="resetVoiceBtn">Reset</button>
         <button type="button" class="btn ghost sm" id="shareVoiceBtn">Copy share code</button>
         <span class="spacer"></span>
@@ -297,9 +298,10 @@ bash setup-linux.sh install</pre></div>
   <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="../shared/presets.js"></script>
-  <script src="../shared/store.js"></script>
-  <script src="../shared/engine.js"></script>
-  <script src="studio.js"></script>
+  <script src="update.js?v=1.1.1"></script>
+  <script src="../shared/presets.js?v=1.1.1"></script>
+  <script src="../shared/store.js?v=1.1.1"></script>
+  <script src="../shared/engine.js?v=1.1.1"></script>
+  <script src="studio.js?v=1.1.1"></script>
 </body>
 </html>

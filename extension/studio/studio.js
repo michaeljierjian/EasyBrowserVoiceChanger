@@ -16,6 +16,7 @@
   const ICON = {
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
   };
 
@@ -33,7 +34,8 @@
 
   /* ================= helpers ================= */
 
-  const svgIcon = (markup) => document.importNode(new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement, true);
+  const svgIcon = (markup) => document.importNode(
+    new DOMParser().parseFromString(markup.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), 'image/svg+xml').documentElement, true);
 
   function el(tag, attrs = {}, ...children) {
     const n = document.createElement(tag);
@@ -122,12 +124,20 @@
       item.append(
         el('button', { class: 'pick', type: 'button', title: `${v.name} · ${desc}`, onclick: () => E.updateSettings({ voiceId: v.id, enabled: true }) },
           el('span', { class: 'name' }, v.name), el('span', { class: 'desc' }, desc)),
+      );
+      const tools = el('div', { class: 'voice-tools' },
         el('button', {
           class: 'icon-btn edit', type: 'button', icon: ICON.edit,
           title: v.builtin ? 'Customize (saves a copy)' : 'Edit', 'aria-label': `Edit ${v.name}`,
           onclick: () => openEditor(v, false),
-        }),
-      );
+        }));
+      if (!v.builtin) {
+        tools.append(el('button', {
+          class: 'icon-btn remove', type: 'button', icon: ICON.trash, title: 'Remove', 'aria-label': `Remove ${v.name}`,
+          onclick: () => removeVoice(v.id),
+        }));
+      }
+      item.append(tools);
       wrap.append(item);
     }
   }
@@ -140,10 +150,15 @@
       const hit = el('button', { class: 'hit', type: 'button', title: `Play ${s.name}`, onclick: () => playSound(s.id) }, s.name);
       pad.append(hit);
       if (s.key) pad.append(el('span', { class: 'key' }, s.key));
-      pad.append(el('button', {
-        class: 'icon-btn more', type: 'button', icon: ICON.more, title: 'Rename, trim or remove', 'aria-label': `Rename, trim or remove ${s.name}`,
-        onclick: () => openSoundEditor(s.id),
-      }));
+      pad.append(el('div', { class: 'pad-actions' },
+        el('button', {
+          class: 'act edit', type: 'button', icon: ICON.edit, title: 'Rename, volume, key or trim', 'aria-label': `Edit ${s.name}`,
+          onclick: () => openSoundEditor(s.id),
+        }, 'Edit'),
+        el('button', {
+          class: 'act remove', type: 'button', icon: ICON.trash, title: 'Remove from the soundboard', 'aria-label': `Remove ${s.name}`,
+          onclick: () => removeSound(s.id),
+        }, 'Remove')));
       pad.addEventListener('contextmenu', (e) => { // right-click = edit
         e.preventDefault();
         openSoundEditor(s.id);
@@ -895,11 +910,10 @@
     await E.store.set({ sounds: list });
   }
 
-  async function deleteSound() {
-    const id = editingSoundId;
+  async function removeSound(id) {
     const s = sounds.find((x) => x.id === id);
     if (!s || !confirm(`Remove “${s.name}” from the soundboard?`)) return;
-    $('soundDlg').close();
+    if ($('soundDlg').open) $('soundDlg').close();
     await E.store.set({ sounds: sounds.filter((x) => x.id !== id) });
     await E.store.remove(`sound:${id}`);
     if (live.ctx) E.forgetSound(live.ctx, id);
@@ -988,14 +1002,16 @@
     toast(`Saved “${voice.name}”.`);
   }
 
-  async function deleteVoice() {
-    const id = editing && editing.id;
+  async function removeVoice(id) {
     const v = customVoices.find((x) => x.id === id);
-    if (!v || !confirm(`Delete “${v.name}”?`)) return;
-    editing = null;
-    $('editorDlg').close();
+    if (!v || !confirm(`Remove the voice “${v.name}”?`)) return;
+    if ($('editorDlg').open) {
+      editing = null;
+      $('editorDlg').close();
+    }
     await E.store.set({ customVoices: customVoices.filter((x) => x.id !== id) });
     if (settings.voiceId === id) await E.updateSettings({ voiceId: 'natural' });
+    toast(`Removed “${v.name}”.`);
   }
 
   /* ---------- sharing ---------- */
@@ -1122,7 +1138,7 @@
       editing = null;
       applyToEngine();
     });
-    $('deleteVoiceBtn').addEventListener('click', deleteVoice);
+    $('deleteVoiceBtn').addEventListener('click', () => editing && removeVoice(editing.id));
     $('resetVoiceBtn').addEventListener('click', () => {
       editing.draft = { ...E.VOICE_DEFAULTS };
       buildEditorBody();
@@ -1163,7 +1179,7 @@
       if (e.key === 'Backspace' || e.key === 'Delete') e.target.value = '';
       else if (e.key.length === 1 && e.key !== ' ') e.target.value = e.key.toLowerCase();
     });
-    $('deleteSoundBtn').addEventListener('click', deleteSound);
+    $('deleteSoundBtn').addEventListener('click', () => removeSound(editingSoundId));
     $('previewSoundBtn').addEventListener('click', () => previewSound(editingSoundId));
     $('trimSoundBtn').addEventListener('click', () => trimExistingSound(editingSoundId));
     bindTrimmer();

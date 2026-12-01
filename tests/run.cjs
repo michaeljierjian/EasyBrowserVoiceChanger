@@ -191,7 +191,7 @@ async function studioTests(browser, base, wav) {
   await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 0, null, { timeout: 3000 });
   check('Stop all stops sounds', true);
 
-  await page.click('.pad[data-id] .more');
+  await page.click('.pad[data-id] .act.edit');
   await page.fill('#soundName', 'Air horn');
   await page.focus('#soundKey');
   await page.keyboard.press('h');
@@ -240,7 +240,7 @@ async function studioTests(browser, base, wav) {
     `${cropped.duration.toFixed(3)}s ${cropped.mime}`);
 
   // Re-trim an existing sound (keeps its name and key).
-  await page.click('.pad[data-id] .more');
+  await page.click('.pad[data-id] .act.edit');
   await page.click('#trimSoundBtn');
   await page.waitForSelector('#trimDlg[open]');
   check('existing sounds can be trimmed', (await page.textContent('#trimTitle')) === 'Trim sound');
@@ -299,7 +299,11 @@ async function studioTests(browser, base, wav) {
 
   // Rename + remove (right-click opens the editor; the ⋯ button is always visible).
   const cropPad = page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Cropped' }) });
-  check('the ⋯ edit button is visible without hovering', Number(await cropPad.locator('.more').evaluate((b) => getComputedStyle(b).opacity)) > 0.3);
+  const editBtn = cropPad.locator('.act.edit');
+  const removeBtn = cropPad.locator('.act.remove');
+  check('each sound has clearly visible Edit and Remove buttons',
+    (await editBtn.isVisible()) && (await removeBtn.isVisible()) && (await editBtn.textContent()) === 'Edit' && (await removeBtn.textContent()) === 'Remove'
+    && Number(await editBtn.evaluate((b) => getComputedStyle(b).opacity)) === 1 && (await editBtn.boundingBox()).height >= 30);
   await cropPad.click({ button: 'right' });
   await page.waitForSelector('#soundDlg[open]');
   check('right-clicking a sound opens rename/remove', (await page.inputValue('#soundName')) === 'Cropped');
@@ -307,9 +311,12 @@ async function studioTests(browser, base, wav) {
   await page.click('#soundForm button[type="submit"]');
   await page.waitForFunction(() => [...document.querySelectorAll('.pad .hit')].some((b) => b.textContent === 'Boom'));
   check('renaming a sound updates its pad', true);
+  page.once('dialog', (d) => d.dismiss());
+  await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Boom' }) }).locator('.act.remove').click();
+  await sleep(200);
+  check('cancelling Remove keeps the sound', (await page.locator('.pad[data-id]').count()) === 3);
   page.once('dialog', (d) => d.accept());
-  await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Boom' }) }).locator('.more').click();
-  await page.click('#deleteSoundBtn');
+  await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Boom' }) }).locator('.act.remove').click();
   await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 2);
   const leftover = await page.evaluate(async () => Object.keys(await window.EBVC.store.get(null)).filter((k) => k.startsWith('sound:')).length);
   check('removing a sound deletes the pad and its audio', leftover === 2, `${leftover} stored sounds`);
@@ -336,6 +343,11 @@ async function studioTests(browser, base, wav) {
   check('share code imports as a new voice', (await page.locator('.voice').count()) === 23);
   await page.evaluate((c) => window.EBVC.studio.importVoices(`junk ${c.slice(0, 10)}`), code);
   check('bad share codes are rejected gracefully', (await page.locator('.voice').count()) === 23);
+  check('built-in voices have no Remove button', (await page.locator('.voice:has(.name:text-is("Robot")) .remove').count()) === 0);
+  page.once('dialog', (d) => d.accept());
+  await page.click('.voice:has(.name:text-is("Shared Bot")) .remove');
+  await page.waitForFunction(() => document.querySelectorAll('.voice').length === 22);
+  check('custom voices have a Remove button that works', (await page.textContent('.voice.active .name')) === 'Natural');
 
   if (SHOTS) {
     await page.evaluate(() => window.EBVC.studio.stop());
@@ -352,6 +364,38 @@ async function studioTests(browser, base, wav) {
     await page.screenshot({ path: path.join(SHOTS, 'setup.png') });
   }
   check('no errors in the Studio', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+async function updateTests(browser, base) {
+  console.log('\nHosted Studio updates');
+  const manifestVersion = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8')).version;
+  const html = fs.readFileSync(path.join(EXT, 'studio/studio.html'), 'utf8');
+  const meta = (html.match(/name="ebvc-version" content="([^"]+)"/) || [])[1];
+  const tags = [...html.matchAll(/\?v=([^"]+)"/g)].map((m) => m[1]);
+  check('page version tag matches the extension version', meta === manifestVersion, `${meta} vs ${manifestVersion}`);
+  check('every Studio file link carries the current version', tags.length >= 8 && tags.every((t) => t === manifestVersion), `${tags.length} links`);
+
+  // Up to date: no reload, no banner.
+  let ctx = await browser.newContext();
+  let page = await ctx.newPage();
+  let loads = 0;
+  page.on('load', () => loads++);
+  await page.goto(`${base}/extension/studio/studio.html`);
+  await sleep(1200);
+  check('an up-to-date page does not reload', loads === 1 && !(await page.locator('#updateBanner').count()), `${loads} loads`);
+  await ctx.close();
+
+  // Out of date: GitHub says there's a newer version → reload once, then never loop.
+  ctx = await browser.newContext();
+  await ctx.route('**/extension/manifest.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '9.9.9' }) }));
+  page = await ctx.newPage();
+  loads = 0;
+  page.on('load', () => loads++);
+  await page.goto(`${base}/extension/studio/studio.html`);
+  await sleep(2500);
+  check('an out-of-date page reloads itself once to get the new version', loads === 2, `${loads} loads`);
+  check('…and does not get stuck reloading (offers a button instead)', await page.locator('#updateBanner').isVisible());
   await ctx.close();
 }
 
@@ -441,6 +485,7 @@ async function extensionTests(base, wav) {
   const browser = await chromium.launch({ args: MEDIA_ARGS });
   try {
     await studioTests(browser, base, wav);
+    await updateTests(browser, base);
   } finally {
     await browser.close();
   }
