@@ -22,7 +22,7 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 - **Music**: mix Spotify or any other music into your mic, and have it lower automatically while you talk.
 - **Works in any game you play**, plus Discord (app or website), OBS, Zoom, Meet, Teams and anything else that uses a mic.
 - **Works in Firefox, Chrome, Edge and Brave** on Linux, Windows and macOS.
-- **Lightweight**: plain JavaScript with no frameworks or dependencies. Light and dark themes follow your system.
+- **Sleek and lightweight**: a dark, animated design with a live voice visualizer (light theme and a compact view too), in plain JavaScript with no frameworks or dependencies.
 
 ## Two ways to use it
 

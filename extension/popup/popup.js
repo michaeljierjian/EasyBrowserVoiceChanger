@@ -25,6 +25,8 @@
     $('fxState').classList.toggle('off', !settings.enabled);
     $('websiteMode').checked = settings.websiteMode;
 
+    document.documentElement.dataset.theme = settings.theme || 'dark';
+    document.documentElement.dataset.motion = settings.animations === false ? 'off' : 'on';
     $('bgSelect').value = settings.backgroundId || 'none';
     $('muteBtn').classList.toggle('muted', !!settings.micMuted);
     $('muteBtn').textContent = settings.micMuted ? 'Unmute' : 'Mute';

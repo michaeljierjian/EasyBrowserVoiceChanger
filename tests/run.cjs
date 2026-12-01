@@ -601,14 +601,14 @@ async function studioTests(browser, base, wav) {
   const badBg = bgs.filter((b) => !b.ok || b.rms < 0.02 || b.peak > 0.61 || b.secs < 7 || b.seam > 0.3);
   check(`all ${bgs.length} backgrounds generate clean, seamless loops`, badBg.length === 0, badBg.map((b) => `${b.id} rms ${b.rms.toFixed(3)} peak ${b.peak.toFixed(2)} seam ${b.seam.toFixed(2)}`).join(', '));
   check('…quickly', bgs.every((b) => b.ms < 1500), bgs.map((b) => `${b.id} ${Math.round(b.ms)}ms`).join(' '));
-  await page.selectOption('#backgroundId', 'rain');
+  await page.click('#bgGrid [data-bg="rain"]');
   await page.waitForFunction(() => window.EBVC.studio.live.engine.bg.id === 'rain' && !!window.EBVC.studio.live.engine.bg.src);
   check('choosing a background plays it under your voice', true);
-  await page.selectOption('#backgroundId', 'cafe');
+  await page.click('#bgGrid [data-bg="cafe"]');
   await page.waitForFunction(() => window.EBVC.studio.live.engine.bg.id === 'cafe');
-  await page.selectOption('#backgroundId', 'none');
+  await page.click('#bgGrid [data-bg="none"]');
   await page.waitForFunction(() => window.EBVC.studio.live.engine.bg.id === 'none' && !window.EBVC.studio.live.engine.bg.src);
-  check('switching and turning backgrounds off works', true);
+  check('switching and turning backgrounds off works', (await page.getAttribute('#bgGrid [data-bg="none"]', 'aria-checked')) === 'true');
 
   // ---------- Ducking & loudness ----------
   await page.click('label:has(#duckMusic)');
@@ -716,6 +716,47 @@ async function studioTests(browser, base, wav) {
   check('free sounds play into the mix', true);
   await page.keyboard.press('Escape');
   await page.click('#soundCats .chip:has-text("All")');
+
+  // ---------- Redesign: layout, hero, visualizer, appearance ----------
+  console.log('\nLook & feel');
+  await page.locator('#voices .voice:has(.name:text-is("Demon")) .pick').click();
+  await page.waitForFunction(() => document.getElementById('heroVoice').textContent === 'Demon');
+  check('the "Now speaking" panel shows the current voice', (await page.textContent('#heroDesc')).includes('grit'));
+  check('voice cards carry their category color and icon', await page.locator('#voices .voice:has(.name:text-is("Demon"))').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--hue').trim() === '352' && !!el.querySelector('.vicon svg')));
+  await page.evaluate(() => document.getElementById('sec-backgrounds').scrollIntoView({ behavior: 'instant' }));
+  await sleep(400);
+  check('the side menu highlights the section you\'re looking at', (await page.textContent('.nav .nav-item.active')).trim() === 'Backgrounds');
+  await page.click('.nav .nav-item[data-sec="sec-voices"]');
+  await sleep(1200);
+  check('clicking the side menu jumps to that section', (await page.textContent('.nav .nav-item.active')).trim() === 'Voices');
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await sleep(400);
+  const vizInk = await page.evaluate(() => {
+    const c = document.getElementById('viz');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let ink = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 40) ink++;
+    return ink / (c.width * c.height);
+  });
+  check('the live visualizer draws your voice', vizInk > 0.05, `${Math.round(vizInk * 100)}% of the strip lit`);
+  await page.evaluate(() => window.EBVC.studio.openSettings('appearance'));
+  await page.click('#themeSeg button[data-theme="light"]');
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  check('theme can be switched to light', await page.evaluate(() => getComputedStyle(document.body).backgroundColor !== 'rgb(8, 8, 12)'));
+  await page.click('#themeSeg button[data-theme="dark"]');
+  await page.click('label:has(#animations)');
+  await page.waitForFunction(() => document.documentElement.dataset.motion === 'off');
+  check('animations can be turned off', true);
+  await page.click('label:has(#animations)');
+  await page.click('label:has(#compactView)');
+  await page.waitForFunction(() => document.body.classList.contains('compact'));
+  await page.click('#settingsDlg .dlg-foot button:has-text("Done")');
+  check('compact view keeps just voices and the soundboard', !(await page.isVisible('.rail')) && !(await page.isVisible('#sec-devices')) && (await page.isVisible('#pads')));
+  await page.click('#compactBtn');
+  await page.waitForFunction(() => !document.body.classList.contains('compact'));
+  check('the compact button switches back', await page.isVisible('.rail'));
+  await page.locator('#voices .voice:has(.name:text-is("Natural")) .pick').click();
 
   // ---------- Voice keys & hold ----------
   console.log('\nMore shortcuts');

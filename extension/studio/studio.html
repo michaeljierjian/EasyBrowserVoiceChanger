@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ebvc-studio" content="1">
-  <meta name="ebvc-version" content="1.6.0">
+  <meta name="ebvc-version" content="1.7.0">
   <title>Voice Changer Studio · Easy Browser Voice Changer</title>
   <meta name="description" content="Free voice changer, soundboard and music mixer that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus autotune, make your own, and add sounds from files, videos or YouTube. No account needed, and your audio never leaves your computer.">
   <meta name="theme-color" content="#5b5bd6">
@@ -21,75 +21,113 @@
   <meta name="twitter:title" content="Easy Browser Voice Changer">
   <meta name="twitter:description" content="Free voice changer, soundboard and music mixer that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus autotune, make your own, and add sounds from files, videos or YouTube. No account needed, and your audio never leaves your computer.">
   <meta name="twitter:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=4">
-  <link rel="icon" href="../icons/icon-32.png?v=1.6.0">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.6.0">
-  <link rel="stylesheet" href="studio.css?v=1.6.0">
+  <link rel="icon" href="../icons/icon-32.png?v=1.7.0">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.7.0">
+  <link rel="stylesheet" href="studio.css?v=1.7.0">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img src="../icons/icon-32.png?v=1.6.0" alt="" width="22" height="22">
-      <span>Voice Changer</span>
-    </div>
-    <div class="topbar-right">
-      <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Not live</span></span>
-      <a class="icon-btn gh" id="githubLink" href="https://github.com/michaeljierjian/EasyBrowserVoiceChanger" target="_blank" rel="noopener" title="Project page on GitHub" aria-label="Project page on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5z"/></svg></a>
-      <a class="btn ghost sm" id="guideLink" href="../guide/guide.html" target="_blank" rel="noopener">How to use</a>
-      <button class="btn ghost sm" id="setupBtn">Setup</button>
-      <button class="btn ghost sm" id="settingsBtn" title="Settings and keyboard shortcuts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
-      <label class="fx-toggle" title="Turn the voice effect on or off. Off = your normal voice (the soundboard and music still work)."><span class="fx-text">Voice effect <b id="fxState">On</b></span><span class="switch"><input type="checkbox" id="enabled" aria-label="Voice effect"><span></span></span></label>
-    </div>
-  </header>
-
-  <main class="layout">
-    <section class="col-main">
-      <div class="section-head">
-        <h2>Voices</h2>
-        <div class="actions">
-          <button class="btn ghost sm" id="importVoiceBtn">Import / share</button>
-          <button class="btn ghost sm" id="randomVoiceBtn" title="Switch to a random voice">Random</button>
-          <button class="btn sm" id="newVoiceBtn">New voice</button>
-          <button class="btn sm" id="libraryBtn">Voice library</button>
-        </div>
+  <div class="app">
+    <nav class="rail" aria-label="Sections">
+      <a class="brand" href="#top">
+        <img src="../icons/icon-32.png?v=1.7.0" alt="" width="26" height="26">
+        <span>Voice Changer</span>
+      </a>
+      <div class="nav" id="nav">
+        <span class="nav-glow" id="navGlow" aria-hidden="true"></span>
+        <a class="nav-item" href="#sec-voices" data-sec="sec-voices"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Voices</span></a>
+        <a class="nav-item" href="#sec-sounds" data-sec="sec-sounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Soundboard</span></a>
+        <a class="nav-item" href="#sec-backgrounds" data-sec="sec-backgrounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 4 3-3 6 5"/><circle cx="16" cy="7" r="2"/><rect x="2" y="3" width="20" height="18" rx="3"/></svg><span>Backgrounds</span></a>
+        <a class="nav-item" href="#sec-mix" data-sec="sec-mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Mix &amp; music</span></a>
+        <a class="nav-item" href="#sec-devices" data-sec="sec-devices"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg><span>Devices</span></a>
       </div>
-      <div class="voice-grid" id="voices"></div>
-
-      <div class="section-head">
-        <h2>Soundboard</h2>
-        <div class="actions">
-          <button class="btn ghost sm" id="stopAllBtn">Stop all</button>
-          <button class="btn sm" id="sfxBtn">Free sounds</button>
-          <button class="btn sm" id="recordBtn">Record</button>
-          <button class="btn sm" id="ytBtn">From YouTube</button>
-          <button class="btn sm" id="addSoundBtn">Add sounds</button>
-        </div>
+      <div class="rail-foot">
+        <button class="nav-item" id="settingsBtn" title="Settings and keyboard shortcuts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+        <a class="nav-item" id="guideLink" href="../guide/guide.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h0"/></svg><span>How to use</span></a>
+        <button class="nav-item" id="setupBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Setup</span></button>
+        <a class="nav-item gh" id="githubLink" href="https://github.com/michaeljierjian/EasyBrowserVoiceChanger" target="_blank" rel="noopener" title="Project page on GitHub" aria-label="Project page on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5z"/></svg><span>GitHub</span></a>
       </div>
-      <div class="sound-toolbar" id="soundToolbar" hidden>
+    </nav>
+
+    <main class="stage" id="top">
+      <header class="topbar">
+        <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Not live</span></span>
+        <div class="topbar-right">
+          <button class="icon-btn" id="compactBtn" title="Compact view (good next to a game)" aria-label="Compact view" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+          <label class="fx-toggle" title="Turn the voice effect on or off. Off = your normal voice (the soundboard and music still work)."><span class="fx-text">Voice effect <b id="fxState">On</b></span><span class="switch"><input type="checkbox" id="enabled" aria-label="Voice effect"><span></span></span></label>
+        </div>
+      </header>
+
+      <section class="hero" id="hero">
+        <div class="hero-main">
+          <div class="hero-info">
+            <div class="eyebrow">Now speaking as</div>
+            <div class="hero-voice"><span class="hero-icon" id="heroIcon"></span><span id="heroVoice">Natural</span></div>
+            <div class="hero-desc" id="heroDesc">no effect</div>
+          </div>
+          <div class="hero-controls">
+            <button class="btn primary start" id="startBtn">Start</button>
+            <button class="btn" id="muteBtn" title="Mute your voice (sounds, music and background keep playing)">Mute mic</button>
+            <button class="btn" id="testVoiceBtn" title="Record 4 seconds of your changed voice and play it back to you">Test my voice</button>
+          </div>
+        </div>
+        <div class="hero-foot">
+          <div class="meters">
+            <div class="meter"><span>Mic</span><div class="bar"><i id="meterIn"></i></div></div>
+            <div class="meter"><span>Out</span><div class="bar"><i id="meterOut"></i></div></div>
+          </div>
+          <canvas id="viz" aria-hidden="true"></canvas>
+        </div>
+        <p class="hint hero-hint" id="liveHint">Start the voice changer to send your voice to the virtual mic.</p>
+      </section>
+
+      <section class="sec" id="sec-voices">
+        <div class="section-head">
+          <h2>Voices</h2>
+          <div class="actions">
+            <button class="btn ghost sm" id="importVoiceBtn">Import / share</button>
+            <button class="btn ghost sm" id="randomVoiceBtn" title="Switch to a random voice">Random</button>
+            <button class="btn sm" id="newVoiceBtn">New voice</button>
+            <button class="btn sm" id="libraryBtn">Voice library</button>
+          </div>
+        </div>
+        <div class="voice-grid" id="voices"></div>
+      </section>
+
+      <section class="sec" id="sec-sounds">
+        <div class="section-head">
+          <h2>Soundboard</h2>
+          <div class="actions">
+            <button class="btn ghost sm" id="stopAllBtn">Stop all</button>
+            <button class="btn sm" id="sfxBtn">Free sounds</button>
+            <button class="btn sm" id="recordBtn">Record</button>
+            <button class="btn sm" id="ytBtn">From YouTube</button>
+            <button class="btn sm" id="addSoundBtn">Add sounds</button>
+          </div>
+        </div>
+        <div class="sound-toolbar" id="soundToolbar" hidden>
         <input type="text" id="soundSearch" placeholder="Search sounds…" autocomplete="off" aria-label="Search sounds">
         <div class="chips" id="soundCats"></div>
       </div>
       <div class="pad-grid" id="pads"></div>
-      <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them, or paste a YouTube link. You can trim each one before it's saved. Use Edit to rename, trim or set a key, and Remove to delete a sound. Press a sound's key to play it while this tab is focused.</p>
-      <input type="file" id="soundFile" accept="audio/*,video/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus,.mp4,.m4v,.mov,.mkv" multiple hidden>
-    </section>
+        <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them, or paste a YouTube link. You can trim each one before it's saved. Use Edit to rename, trim or set a key, and Remove to delete a sound. Press a sound's key to play it while this tab is focused.</p>
+        <input type="file" id="soundFile" accept="audio/*,video/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus,.mp4,.m4v,.mov,.mkv" multiple hidden>
+      </section>
 
-    <aside class="col-side">
-      <div class="card">
-        <button class="btn primary block" id="startBtn">Start</button>
-        <div class="live-actions">
-          <button class="btn sm" id="muteBtn" title="Mute your voice (sounds, music and background keep playing)">Mute mic</button>
-          <button class="btn sm" id="testVoiceBtn" title="Record 4 seconds of your changed voice and play it back to you">Test my voice</button>
+      <section class="sec" id="sec-backgrounds">
+        <div class="section-head">
+          <h2>Backgrounds</h2>
+          <div class="actions bg-vol">
+            <div class="slider-row"><label for="backgroundVolume">Volume</label><input type="range" id="backgroundVolume" min="0" max="1" step="0.01"><output></output></div>
+          </div>
         </div>
-        <div class="meters">
-          <div class="meter"><span>Mic</span><div class="bar"><i id="meterIn"></i></div></div>
-          <div class="meter"><span>Out</span><div class="bar"><i id="meterOut"></i></div></div>
-        </div>
-        <p class="hint" id="liveHint">Start the voice changer to send your voice to the virtual mic.</p>
-      </div>
+        <div class="bg-grid" id="bgGrid" role="radiogroup" aria-label="Background sound"></div>
+        <p class="hint">Plays quietly under your voice, so it sounds like you're somewhere else. Everyone hears it.</p>
+      </section>
 
-      <div class="card">
-        <h3>Mix</h3>
-        <div class="slider-row"><label for="voiceVolume">Voice</label><input type="range" id="voiceVolume" min="0" max="2" step="0.01"><output></output></div>
+      <section class="sec two-col" id="sec-mix">
+        <div class="card">
+          <h3>Mix</h3>
+          <div class="slider-row"><label for="voiceVolume">Voice</label><input type="range" id="voiceVolume" min="0" max="2" step="0.01"><output></output></div>
         <div class="slider-row"><label for="musicVolume">Music</label><input type="range" id="musicVolume" min="0" max="1.5" step="0.01"><output></output></div>
         <div class="slider-row"><label for="soundVolume">Sounds</label><input type="range" id="soundVolume" min="0" max="1.5" step="0.01"><output></output></div>
         <div class="slider-row"><label for="monitorVolume">Monitor</label><input type="range" id="monitorVolume" min="0" max="1.5" step="0.01"><output></output></div>
@@ -98,28 +136,20 @@
           <div class="row"><span>Hear sounds &amp; music</span><label class="switch"><input type="checkbox" id="hearSounds"><span></span></label></div>
           <div class="row"><span>Lower music while I talk</span><label class="switch"><input type="checkbox" id="duckMusic"><span></span></label></div>
         </div>
-      </div>
-
-      <div class="card">
-        <h3>Background</h3>
-        <div class="field">
-          <select id="backgroundId" aria-label="Background sound"></select>
         </div>
-        <div class="slider-row"><label for="backgroundVolume">Volume</label><input type="range" id="backgroundVolume" min="0" max="1" step="0.01"><output></output></div>
-        <p class="hint">Plays quietly under your voice, so it sounds like you're somewhere else. Everyone hears it.</p>
-      </div>
-
-      <div class="card">
-        <h3>Music</h3>
-        <div class="field">
+        <div class="card">
+          <h3>Music</h3>
+          <div class="field">
           <select id="musicSource"></select>
         </div>
         <p class="hint" id="musicHint">Mix music (e.g. Spotify) into your mic. See Setup for how to route it.</p>
-      </div>
+        </div>
+      </section>
 
-      <div class="card">
-        <h3>Devices</h3>
-        <div class="field">
+      <section class="sec" id="sec-devices">
+        <div class="card">
+          <h3>Devices</h3>
+          <div class="field">
           <label for="micDevice">Microphone</label>
           <select id="micDevice"></select>
         </div>
@@ -132,9 +162,10 @@
         </div>
         <p class="hint" id="outputHint"></p>
         <p class="hint">Microphone processing and keyboard shortcuts are in <a href="#" id="settingsLink">Settings</a>.</p>
-      </div>
-    </aside>
-  </main>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <!-- Voice editor -->
   <dialog id="editorDlg">
@@ -359,6 +390,7 @@
       <div class="tabs" id="settingsTabs" role="tablist">
         <button data-tab="shortcuts" role="tab">Shortcuts</button>
         <button data-tab="audio" role="tab">Audio</button>
+        <button data-tab="appearance" role="tab">Appearance</button>
         <button data-tab="backup" role="tab">Backup</button>
       </div>
 
@@ -402,6 +434,20 @@
           <div class="set-list">
             <div class="set-row"><div><div class="set-label">Website mode</div><div class="hint">Change your voice automatically on sites like Discord, Meet or Zoom in this browser.</div></div><label class="switch"><input type="checkbox" id="websiteMode"><span></span></label></div>
           </div>
+        </div>
+      </section>
+
+      <section data-panel="appearance">
+        <h4>Theme</h4>
+        <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
+          <button type="button" data-theme="dark" role="radio">Dark</button>
+          <button type="button" data-theme="light" role="radio">Light</button>
+          <button type="button" data-theme="auto" role="radio">Match my system</button>
+        </div>
+        <h4>Display</h4>
+        <div class="set-list">
+          <div class="set-row"><div><div class="set-label">Animations</div><div class="hint">Smooth transitions, glows and the live visualizer. Turned off automatically if your system asks for less motion.</div></div><label class="switch"><input type="checkbox" id="animations"><span></span></label></div>
+          <div class="set-row"><div><div class="set-label">Compact view</div><div class="hint">Just the essentials (voices and soundboard) in a small window, handy next to a game.</div></div><label class="switch"><input type="checkbox" id="compactView"><span></span></label></div>
         </div>
       </section>
 
@@ -507,12 +553,13 @@ bash setup-linux.sh install</pre></div>
   <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="update.js?v=1.6.0"></script>
-  <script src="../shared/presets.js?v=1.6.0"></script>
-  <script src="../shared/store.js?v=1.6.0"></script>
-  <script src="../shared/backgrounds.js?v=1.6.0"></script>
-  <script src="../shared/engine.js?v=1.6.0"></script>
-  <script src="sfx.js?v=1.6.0"></script>
-  <script src="studio.js?v=1.6.0"></script>
+  <script src="update.js?v=1.7.0"></script>
+  <script src="../shared/presets.js?v=1.7.0"></script>
+  <script src="../shared/store.js?v=1.7.0"></script>
+  <script src="../shared/backgrounds.js?v=1.7.0"></script>
+  <script src="../shared/engine.js?v=1.7.0"></script>
+  <script src="sfx.js?v=1.7.0"></script>
+  <script src="studio.js?v=1.7.0"></script>
+  <script src="fx.js?v=1.7.0"></script>
 </body>
 </html>

@@ -128,6 +128,9 @@
     backgroundVolume: 0.3,
     duckMusic: false, // lower the music while you talk
     levelSounds: true, // play every soundboard sound at a similar loudness
+    theme: 'dark', // 'dark' | 'light' | 'auto'
+    animations: true,
+    compactView: false,
   };
 
   /** Clamp/clean any voice object (e.g. imported from a friend) into a safe, complete voice. */

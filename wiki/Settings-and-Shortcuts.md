@@ -33,6 +33,11 @@ Click a shortcut, then press the keys you want. Combos like Shift+V or Ctrl+1 wo
 - **Website mode** (extension): change your voice automatically on websites.
 - **Even out sound volumes**: plays every soundboard sound at about the same loudness.
 
+## Appearance
+- **Theme:** Dark (default), Light, or Match my system.
+- **Animations:** smooth transitions, glows and the live visualizer. Turned off automatically if your system asks for less motion.
+- **Compact view:** just voices and the soundboard, handy in a small window next to a game. The ⤡ button at the top of the voice changer switches it too.
+
 ## Backup
 Your voices, sounds and settings are saved in your browser only.
 - **Download a backup**: one file with everything.

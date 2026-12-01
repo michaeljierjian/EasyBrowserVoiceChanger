@@ -22,6 +22,27 @@
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
   };
 
+  /* Look of each voice category (hue + icon) and each background. */
+  const CATEGORY_LOOK = {
+    basics: { hue: 250 }, funny: { hue: 42 }, scary: { hue: 352 }, robots: { hue: 188 },
+    music: { hue: 310 }, radio: { hue: 140 }, places: { hue: 168 }, custom: { hue: 268 },
+  };
+  const CATEGORY_ICON = {"basics": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/></svg>", "funny": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01\"/></svg>", "scary": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 21V10a7 7 0 0 1 14 0v11l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2z\"/><path d=\"M9.5 10h.01M14.5 10h.01\"/></svg>", "robots": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"8\" width=\"16\" height=\"12\" rx=\"3\"/><path d=\"M12 4v4M9 13h.01M15 13h.01M9 17h6\"/></svg>", "music": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18V5l11-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"17\" cy=\"16\" r=\"3\"/></svg>", "radio": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/></svg>", "places": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 20l6-11 4 7 3-4 5 8z\"/></svg>", "custom": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z\"/></svg>"};
+  const BG_ICON = {"none": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M5.6 5.6l12.8 12.8\"/></svg>", "rain": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M17 15a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.5 3.5 0 0 0 6 15z\"/><path d=\"M8 19l-1 2M12 19l-1 2M16 19l-1 2\"/></svg>", "storm": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M17 14a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.5 3.5 0 0 0 6 14z\"/><path d=\"M13 14l-3 4h4l-3 4\"/></svg>", "wind": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7\"/></svg>", "ocean": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 12c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2M2 17c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2M2 7c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2\"/></svg>", "static": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 12h3l2-6 3 12 3-9 2 6 2-3h5\"/></svg>", "cafe": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3\"/></svg>", "spaceship": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2c3 2 5 6 5 10l-2 4H9l-2-4c0-4 2-8 5-10z\"/><circle cx=\"12\" cy=\"10\" r=\"2\"/><path d=\"M9 16l-2 5 3-2M15 16l2 5-3-2\"/></svg>", "fire": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 22a7 7 0 0 0 7-7c0-4-3-6-4-9-1 2-2 3-4 3 0-2 0-4-2-6-1 4-4 6-4 12a7 7 0 0 0 7 7z\"/></svg>", "underwater": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"16\" r=\"3\"/><circle cx=\"15\" cy=\"9\" r=\"2.5\"/><circle cx=\"17\" cy=\"17\" r=\"1.5\"/><circle cx=\"9\" cy=\"6\" r=\"1.5\"/></svg>"};
+  const BG_HUE = { none: 240, rain: 210, storm: 260, wind: 190, ocean: 200, static: 40, cafe: 30, spaceship: 280, fire: 18, underwater: 185 };
+  const voiceLook = (v) => {
+    const cat = v.builtin ? v.category || 'basics' : 'custom';
+    return { hue: (CATEGORY_LOOK[cat] || CATEGORY_LOOK.basics).hue, icon: CATEGORY_ICON[cat] || CATEGORY_ICON.basics };
+  };
+  /** Stable hue for a sound: from its category, or its name. */
+  const soundHue = (snd) => {
+    if (snd.cat === 'Starter') return 280;
+    const key = snd.cat || snd.name || '';
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 360;
+    return snd.cat ? h : 250;
+  };
+
   let settings = { ...E.DEFAULT_SETTINGS };
   let customVoices = [];
   let sounds = [];
@@ -126,15 +147,20 @@
     await E.updateSettings({ pinnedVoices: on ? [...pins, ...ids] : pins });
   }
 
+  let justPicked = null; // voice id the user just clicked (gets a little "pop")
+
   /** One voice card (used on the home screen and in the library). */
   function voiceCard(v, { onPick } = {}) {
-    const item = el('div', { class: `voice${v.id === settings.voiceId ? ' active' : ''}`, 'data-voice': v.id });
+    const active = v.id === settings.voiceId;
+    const item = el('div', { class: `voice${active ? ' active' : ''}${active && justPicked === v.id ? ' picked' : ''}`, 'data-voice': v.id });
+    const look = voiceLook(v);
+    item.style.setProperty('--hue', look.hue);
     const desc = v.builtin ? E.describeVoice(v) : `custom · ${E.describeVoice(v)}`;
     const name = el('span', { class: 'name' }, v.name);
     item.append(el('button', {
       class: 'pick', type: 'button', title: `${v.name} · ${desc}`,
-      onclick: () => { E.updateSettings({ voiceId: v.id, enabled: true }); if (onPick) onPick(v); },
-    }, name, el('span', { class: 'desc' }, desc)));
+      onclick: () => { justPicked = v.id; E.updateSettings({ voiceId: v.id, enabled: true }); if (onPick) onPick(v); },
+    }, el('span', { class: 'vicon', icon: look.icon }), el('span', { class: 'vtext' }, name, el('span', { class: 'desc' }, desc))));
     const pinned = isPinned(v.id);
     const tools = el('div', { class: 'voice-tools' },
       el('button', {
@@ -165,11 +191,31 @@
     const list = pinnedIds().map((id) => all.find((v) => v.id === id)).filter(Boolean);
     const cur = currentVoice();
     if (!list.includes(cur)) list.push(cur);
-    for (const v of list) wrap.append(voiceCard(v));
+    list.forEach((v, i) => { const c = voiceCard(v); c.style.setProperty('--i', i); wrap.append(c); });
+    renderHero();
     const more = all.length - list.length;
     wrap.append(el('button', { class: 'more-card', type: 'button', onclick: () => openLibrary() },
       more > 0 ? `+ ${more} more in the library` : 'Open the voice library'));
     if ($('libraryDlg').open) renderLibrary();
+  }
+
+  let heroVoiceId = null;
+  function renderHero() {
+    const v = editing ? { ...currentVoice(), ...editing.draft, name: $('voiceName').value || 'Editing…' } : currentVoice();
+    const look = voiceLook(currentVoice());
+    $('heroVoice').textContent = v.name;
+    $('heroDesc').textContent = settings.enabled ? E.describeVoice(v) : 'voice effect off · your normal voice';
+    const icon = $('heroIcon');
+    icon.textContent = '';
+    icon.append(svgIcon(look.icon));
+    $('hero').style.setProperty('--hue', look.hue);
+    if (heroVoiceId !== null && heroVoiceId !== v.id) {
+      const box = $('heroVoice').parentElement;
+      box.classList.remove('hero-voice-change');
+      void box.offsetWidth; // restart the animation
+      box.classList.add('hero-voice-change');
+    }
+    heroVoiceId = v.id;
   }
 
   let libCat = 'all';
@@ -210,8 +256,17 @@
     $('librarySearch').value = '';
     libCat = 'all';
     renderLibrary();
+    staggerIn($('libraryGrid'));
     $('libraryDlg').showModal();
     $('librarySearch').focus();
+  }
+
+  /** Cards slide in one after another (only when a grid first appears, not on every update). */
+  function staggerIn(grid) {
+    [...grid.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 24)));
+    grid.classList.add('stagger');
+    clearTimeout(grid._staggerTimer);
+    grid._staggerTimer = setTimeout(() => grid.classList.remove('stagger'), 1400);
   }
 
   function randomVoice() {
@@ -250,6 +305,7 @@
     if (sounds.length && !visible.length) wrap.append(el('div', { class: 'empty' }, 'No sounds match.'));
     visible.forEach((s) => {
       const pad = el('div', { class: 'pad', 'data-id': s.id });
+      pad.style.setProperty('--hue', soundHue(s));
       const hit = el('button', { class: 'hit', type: 'button', title: `Play ${s.name}`, onclick: () => playSound(s.id) }, s.name);
       pad.append(hit);
       if (s.key) pad.append(el('span', { class: 'key' }, comboText(normCombo(s.key))));
@@ -281,7 +337,8 @@
     for (const key of TOGGLES) $(key).checked = !!settings[key];
     $('muteBtn').classList.toggle('muted', !!settings.micMuted);
     $('muteBtn').textContent = settings.micMuted ? 'Unmute mic' : 'Mute mic';
-    if (document.activeElement !== $('backgroundId')) $('backgroundId').value = settings.backgroundId || 'none';
+    renderBackgrounds();
+    applyAppearance();
     renderStatus();
     $('fxState').textContent = settings.enabled ? 'On' : 'Off';
     $('fxState').classList.toggle('off', !settings.enabled);
@@ -292,7 +349,39 @@
     }
   }
 
-  const TOGGLES = ['enabled', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds'];
+  const TOGGLES = ['enabled', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
+
+  /** Theme, animations and compact view. */
+  function applyAppearance() {
+    const root = document.documentElement;
+    root.dataset.theme = settings.theme || 'dark';
+    root.dataset.motion = settings.animations === false ? 'off' : 'on';
+    document.body.classList.toggle('compact', !!settings.compactView);
+    $('compactBtn').setAttribute('aria-pressed', String(!!settings.compactView));
+    for (const b of document.querySelectorAll('#themeSeg button')) {
+      const on = b.dataset.theme === (settings.theme || 'dark');
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+  }
+
+  function renderBackgrounds() {
+    const grid = $('bgGrid');
+    const cur = settings.backgroundId || 'none';
+    if (!grid.children.length) {
+      for (const b of E.BACKGROUNDS) {
+        const card = el('button', { class: 'bg-card', type: 'button', role: 'radio', 'data-bg': b.id, icon: BG_ICON[b.id] || BG_ICON.none,
+          onclick: () => E.updateSettings({ backgroundId: b.id }) }, b.name);
+        card.style.setProperty('--hue', BG_HUE[b.id] || 220);
+        grid.append(card);
+      }
+    }
+    for (const c of grid.children) {
+      const on = c.dataset.bg === cur;
+      c.classList.toggle('active', on);
+      c.setAttribute('aria-checked', String(on));
+    }
+  }
   const SLIDERS = ['voiceVolume', 'musicVolume', 'soundVolume', 'monitorVolume', 'backgroundVolume'];
 
   function renderStatus() {
@@ -1161,6 +1250,7 @@
           out.textContent = formatParam(p, v);
           setFill(input);
           applyToEngine();
+          renderHero();
         });
         input.addEventListener('dblclick', () => {
           input.value = toSlider(p, p.def);
@@ -1738,10 +1828,8 @@
     $('sfxAddAll').addEventListener('click', () => addSfx(E.SFX.map((x) => x.id)));
     $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !settings.micMuted }));
     $('testVoiceBtn').addEventListener('click', () => testVoice().catch((err) => toast(errText(err))));
-    const bg = $('backgroundId');
-    for (const b of E.BACKGROUNDS) bg.append(el('option', { value: b.id }, b.name));
-    bg.value = settings.backgroundId || 'none';
-    bg.addEventListener('change', () => E.updateSettings({ backgroundId: bg.value }));
+    $('compactBtn').addEventListener('click', () => E.updateSettings({ compactView: !settings.compactView }));
+    for (const b of document.querySelectorAll('#themeSeg button')) b.addEventListener('click', () => E.updateSettings({ theme: b.dataset.theme }));
     $('randomVoiceBtn').addEventListener('click', randomVoice);
     $('libraryBtn').addEventListener('click', openLibrary);
     $('librarySearch').addEventListener('input', renderLibrary);
@@ -1761,6 +1849,7 @@
       renderSettings();
       applyToEngine();
       if (prev.voiceId !== settings.voiceId || JSON.stringify(prev.pinnedVoices) !== JSON.stringify(settings.pinnedVoices)) renderVoices();
+      else renderHero();
       if (live.running && ['micDeviceLabel', 'noiseSuppression', 'echoCancellation', 'autoGainControl'].some((k) => prev[k] !== settings[k])) {
         openMic().catch((err) => toast(errText(err)));
       }
@@ -1825,6 +1914,7 @@
     $('editorDlg').addEventListener('close', () => {
       editing = null;
       applyToEngine();
+      renderHero();
     });
     $('deleteVoiceBtn').addEventListener('click', () => editing && removeVoice(editing.id));
     $('resetVoiceBtn').addEventListener('click', () => {
@@ -2010,6 +2100,9 @@
     renderPads();
     renderSettings();
     renderLive();
+    staggerIn($('voices'));
+    staggerIn($('pads'));
+    staggerIn($('bgGrid'));
     await refreshDevices();
     E.store.onChanged(onStoreChange);
     if (location.hash === '#setup') openSetup();
