@@ -685,6 +685,17 @@ async function studioTests(browser, base, wav) {
   await page.waitForFunction(() => document.getElementById('testVoiceBtn').textContent === 'Test my voice', null, { timeout: 10000 });
 
   check('the Studio uses the smooth pitch shifter', await page.evaluate(() => window.EBVC.studio.live.engine.chain.usesWorklet));
+  await page.locator('#voices .voice:has(.name:text-is("Hard Tune")) .pick').click();
+  await page.waitForSelector('#tuneStatus:not([hidden])', { timeout: 4000 });
+  check('a live autotune readout shows what it hears', (await page.textContent('#tuneStatus')).startsWith('Autotune:'), await page.textContent('#tuneStatus'));
+  await page.evaluate(() => window.EBVC.studio.openSettings('audio'));
+  await page.click('label:has(#smoothPitch)');
+  await page.waitForFunction(() => window.EBVC.studio.live.running && window.EBVC.studio.live.engine && !window.EBVC.studio.live.engine.chain.usesWorklet, null, { timeout: 8000 });
+  check('turning off "Smooth pitch shifter" switches to the basic one', true);
+  await page.click('label:has(#smoothPitch)');
+  await page.waitForFunction(() => window.EBVC.studio.live.running && window.EBVC.studio.live.engine && window.EBVC.studio.live.engine.chain.usesWorklet, null, { timeout: 8000 });
+  await page.keyboard.press('Escape');
+  await page.locator('#voices .voice:has(.name:text-is("Natural")) .pick').click();
   await sleep(100);
   const musicGain = await page.evaluate(() => window.EBVC.studio.live.engine.musicVol.gain.value);
   check('music sits under your voice (quieter by default)', musicGain < 0.25, `music gain ${musicGain.toFixed(2)}`);

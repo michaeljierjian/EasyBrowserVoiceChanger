@@ -114,14 +114,13 @@
     const node = new AudioWorkletNode(ctx, 'ebvc-pitch', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit',
     });
-    const ratio = node.parameters.get('ratio');
     return {
       input: node,
       output: node,
       worklet: true,
+      node,
       setSemitones(st, tc = SMOOTH) {
-        ratio.cancelScheduledValues(ctx.currentTime);
-        ratio.setTargetAtTime(Math.pow(2, st / 12), ctx.currentTime, tc);
+        node.port.postMessage({ ratio: Math.pow(2, st / 12), tc });
       },
       dispose() { node.disconnect(); },
     };
@@ -256,6 +255,7 @@
     const detectBuf = new Float32Array(detector.fftSize);
     const realtime = typeof OfflineAudioContext === 'undefined' || !(ctx instanceof OfflineAudioContext);
     let tuneTimer = 0;
+    const tuneStatus = { heard: null, note: null, at: 0, ticks: 0 }; // for the live readout
     let lastPitch = 0;
     let tuned = { st: 0, at: 0, applied: null };
     let recent = []; // last pitch readings (one-off glitches are skipped)
@@ -267,6 +267,7 @@
     const tuneTick = () => {
       const v = current;
       if (!v || ctx.state !== 'running') return;
+      tuneStatus.ticks++;
       detector.getFloatTimeDomainData(detectBuf);
       // Analyse only the most recent ~32 ms, so the reading is as fresh as possible.
       const raw = E.detectPitch(detectBuf.subarray(detectBuf.length - TUNE_WINDOW), ctx.sampleRate);
@@ -306,6 +307,9 @@
           heldNote = nearestMidi;
         }
         const target = 440 * Math.pow(2, (heldNote - 69) / 12);
+        tuneStatus.heard = sungMidi;
+        tuneStatus.note = heldNote;
+        tuneStatus.at = ctx.currentTime;
         const st = Math.max(-12.5, Math.min(12.5, 12 * Math.log2(target / f))); // from the sung note straight to the target
         tuned.at = ctx.currentTime;
         lastPitch = f;
@@ -333,6 +337,8 @@
       input,
       output,
       usesWorklet: !!shifter.worklet,
+      tuneStatus,
+      get tuning() { return !!tuneTimer; },
       get voice() { return current; },
       set(voiceIn) {
         const v = { ...E.VOICE_DEFAULTS, ...voiceIn };

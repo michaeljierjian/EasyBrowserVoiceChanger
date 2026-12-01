@@ -349,7 +349,7 @@
     }
   }
 
-  const TOGGLES = ['enabled', 'musicToCall', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
+  const TOGGLES = ['enabled', 'smoothPitch', 'musicToCall', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
 
   /** Theme, animations and compact view. */
   function applyAppearance() {
@@ -540,7 +540,7 @@
     try {
       const ctx = E.createContext();
       await ctx.resume();
-      await E.loadPitchWorklet(ctx); // smooth pitch shifter (falls back to the built-in one if unavailable)
+      if (settings.smoothPitch !== false) await E.loadPitchWorklet(ctx); // smooth pitch shifter (falls back to the basic one if unavailable)
       const engine = new E.Engine(ctx);
       engine.onsound = (id, playing) => {
         const pad = document.querySelector(`.pad[data-id="${CSS.escape(id)}"]`);
@@ -572,6 +572,7 @@
   }
 
   function stop() {
+    if ($('tuneStatus')) $('tuneStatus').hidden = true;
     cancelAnimationFrame(live.raf);
     clearMusic();
     if (live.mic) live.mic.getTracks().forEach((t) => t.stop());
@@ -701,8 +702,28 @@
     }
   }
 
+  const NOTE = (m) => `${E.NOTE_NAMES[((Math.round(m) % 12) + 12) % 12]}${Math.floor(Math.round(m) / 12) - 1}`;
+  function renderTuneStatus() {
+    const box = $('tuneStatus');
+    const chain = live.engine && live.engine.chain;
+    const v = editing ? editing.draft : currentVoice();
+    if (!live.running || !chain || !(v.autotune > 0.005) || !settings.enabled) { box.hidden = true; return; }
+    box.hidden = false;
+    const st = chain.tuneStatus;
+    const fresh = st.heard !== null && live.ctx.currentTime - st.at < 0.4;
+    const shifter = chain.usesWorklet ? 'smooth shifter' : 'basic shifter';
+    if (!chain.tuning) box.textContent = `Autotune isn't running (${shifter})`;
+    else if (!fresh) box.textContent = `Autotune: listening… sing or hum a note (${shifter})`;
+    else {
+      const cents = Math.round((st.heard - st.note) * 100);
+      box.textContent = `Autotune: you sang ${NOTE(st.heard)} (${cents > 0 ? '+' : ''}${cents}¢) → snapping to ${NOTE(st.note)} (${shifter})`;
+    }
+  }
+
   function tick() {
     if (!live.running) return;
+    tick.n = (tick.n || 0) + 1;
+    if (tick.n % 6 === 0) renderTuneStatus(); // ~10 times a second
     $('meterIn').style.width = `${live.engine.level('in') * 100}%`;
     $('meterOut').style.width = `${live.engine.level('out') * 100}%`;
     for (const pad of document.querySelectorAll('.pad[data-id]')) {
@@ -1855,6 +1876,7 @@
         openMic().catch((err) => toast(errText(err)));
       }
       if (prev.outputDeviceLabel !== settings.outputDeviceLabel) routeOutput();
+      if (prev.smoothPitch !== settings.smoothPitch && live.running) { stop(); start(); } // switch pitch shifter
       if (prev.musicSource !== settings.musicSource || prev.musicDeviceLabel !== settings.musicDeviceLabel) syncMusic();
       renderDevices();
     }

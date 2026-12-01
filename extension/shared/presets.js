@@ -129,6 +129,7 @@
     backgroundVolume: 0.3,
     duckMusic: false, // lower the music while you talk
     levelSounds: true, // play every soundboard sound at a similar loudness
+    smoothPitch: true, // use the AudioWorklet pitch shifter (turn off to use the basic one)
     theme: 'dark', // 'dark' | 'light' | 'auto'
     animations: true,
     compactView: false,

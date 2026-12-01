@@ -30,7 +30,15 @@ class EbvcPitchShifter extends AudioWorkletProcessor {
     this.d2 = 0; // incoming head delay (during a crossfade)
     this.x = 0; // crossfade progress (0 = no crossfade running)
     this.r = 1;
+    this.target = 1;
     this.smooth = 1 - Math.exp(-1 / (sr * 0.004)); // ~4 ms glide between control updates
+    // Pitch changes arrive as messages (works the same in every browser).
+    this.port.onmessage = (e) => {
+      const m = e.data || {};
+      if (Number.isFinite(m.ratio)) this.target = Math.min(4, Math.max(0.25, m.ratio));
+      if (Number.isFinite(m.tc) && m.tc > 0) this.smooth = 1 - Math.exp(-1 / (sr * Math.max(0.002, m.tc)));
+      if (m.ping) this.port.postMessage({ pong: true, ratio: this.r });
+    };
     this.warm = this.dHigh + this.search * 2 + this.corrLen * 4; // samples to collect before splicing
   }
 
@@ -71,7 +79,7 @@ class EbvcPitchShifter extends AudioWorkletProcessor {
     const out = outputs[0] && outputs[0][0];
     if (!out) return true;
     const inp = inputs[0] && inputs[0][0];
-    const target = params.ratio[0];
+    const target = this.target;
     const { buf, mask, fade, jump, dLow, dHigh, smooth } = this;
     for (let i = 0; i < out.length; i++) {
       buf[this.w] = inp ? inp[i] : 0;

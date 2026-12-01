@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ebvc-studio" content="1">
-  <meta name="ebvc-version" content="1.7.3">
+  <meta name="ebvc-version" content="1.7.4">
   <title>Voice Changer Studio · Easy Browser Voice Changer</title>
   <meta name="description" content="Free voice changer, soundboard and music mixer that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus autotune, make your own, and add sounds from files, videos or YouTube. No account needed, and your audio never leaves your computer.">
   <meta name="theme-color" content="#5b5bd6">
@@ -21,15 +21,15 @@
   <meta name="twitter:title" content="Easy Browser Voice Changer">
   <meta name="twitter:description" content="Free voice changer, soundboard and music mixer that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus autotune, make your own, and add sounds from files, videos or YouTube. No account needed, and your audio never leaves your computer.">
   <meta name="twitter:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=4">
-  <link rel="icon" href="../icons/icon-32.png?v=1.7.3">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.7.3">
-  <link rel="stylesheet" href="studio.css?v=1.7.3">
+  <link rel="icon" href="../icons/icon-32.png?v=1.7.4">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.7.4">
+  <link rel="stylesheet" href="studio.css?v=1.7.4">
 </head>
 <body>
   <div class="app">
     <nav class="rail" aria-label="Sections">
       <a class="brand" href="#top">
-        <img src="../icons/icon-32.png?v=1.7.3" alt="" width="26" height="26">
+        <img src="../icons/icon-32.png?v=1.7.4" alt="" width="26" height="26">
         <span>Voice Changer</span>
       </a>
       <div class="nav" id="nav">
@@ -63,6 +63,7 @@
             <div class="eyebrow">Now speaking as</div>
             <div class="hero-voice"><span class="hero-icon" id="heroIcon"></span><span id="heroVoice">Natural</span></div>
             <div class="hero-desc" id="heroDesc">no effect</div>
+            <div class="tune-status" id="tuneStatus" hidden></div>
           </div>
           <div class="hero-controls">
             <button class="btn primary start" id="startBtn">Start</button>
@@ -428,6 +429,10 @@
           <div class="set-row"><div><div class="set-label">Echo cancellation</div><div class="hint">Stops your speakers from being picked up by your mic.</div></div><label class="switch"><input type="checkbox" id="echoCancellation"><span></span></label></div>
           <div class="set-row"><div><div class="set-label">Auto volume</div><div class="hint">Evens out how loud you are.</div></div><label class="switch"><input type="checkbox" id="autoGainControl"><span></span></label></div>
         </div>
+        <h4>Voice effects</h4>
+        <div class="set-list">
+          <div class="set-row"><div><div class="set-label">Smooth pitch shifter</div><div class="hint">Cleaner pitch changes and autotune. If pitch voices or autotune don't work in your browser, turn this off to use the basic shifter.</div></div><label class="switch"><input type="checkbox" id="smoothPitch"><span></span></label></div>
+        </div>
         <h4>Soundboard</h4>
         <div class="set-list">
           <div class="set-row"><div><div class="set-label">Even out sound volumes</div><div class="hint">Plays every sound at about the same loudness as your voice, so loud clips don't blast your friends.</div></div><label class="switch"><input type="checkbox" id="levelSounds"><span></span></label></div>
@@ -556,13 +561,13 @@ bash setup-linux.sh install</pre></div>
   <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="update.js?v=1.7.3"></script>
-  <script src="../shared/presets.js?v=1.7.3"></script>
-  <script src="../shared/store.js?v=1.7.3"></script>
-  <script src="../shared/backgrounds.js?v=1.7.3"></script>
-  <script src="../shared/engine.js?v=1.7.3"></script>
-  <script src="sfx.js?v=1.7.3"></script>
-  <script src="studio.js?v=1.7.3"></script>
-  <script src="fx.js?v=1.7.3"></script>
+  <script src="update.js?v=1.7.4"></script>
+  <script src="../shared/presets.js?v=1.7.4"></script>
+  <script src="../shared/store.js?v=1.7.4"></script>
+  <script src="../shared/backgrounds.js?v=1.7.4"></script>
+  <script src="../shared/engine.js?v=1.7.4"></script>
+  <script src="sfx.js?v=1.7.4"></script>
+  <script src="studio.js?v=1.7.4"></script>
+  <script src="fx.js?v=1.7.4"></script>
 </body>
 </html>

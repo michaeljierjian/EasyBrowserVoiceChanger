@@ -299,3 +299,6 @@ kbd {
 .sfx-item .sfx-name { flex: 1; font-size: 13.5px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sfx-item .btn { height: 28px; padding: 0 9px; font-size: 12.5px; }
 .sfx-item .added { color: var(--ok); font-size: 12.5px; font-weight: 600; padding: 0 6px; }
+
+.tune-status { margin-top: 8px; font-size: 12.5px; font-family: var(--mono); color: hsl(var(--hue, 255) 85% 75%); }
+:root[data-theme="light"] .tune-status { color: hsl(var(--hue, 255) 60% 40%); }
