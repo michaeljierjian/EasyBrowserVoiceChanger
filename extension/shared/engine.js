@@ -258,13 +258,18 @@
     let tuneTimer = 0;
     let lastPitch = 0;
     let tuned = { st: 0, at: 0, applied: null };
-    let recent = []; // last few pitch readings, for a median (ignores one-off glitches)
+    let recent = []; // last pitch readings (one-off glitches are skipped)
+    let history = []; // recent (time, pitch) pairs, to see how fast the voice is sliding
+    let slopeAvg = 0;
+    const TUNE_WINDOW = detectBuf.length; // the full 43 ms window gives the steadiest readings
+    const TUNE_LEAD = 0.015; // seconds to look ahead (measurement + control delay)
     let heldNote = null; // the note we're snapping to (sticky, so it doesn't flicker between two notes)
     const tuneTick = () => {
       const v = current;
       if (!v || ctx.state !== 'running') return;
       detector.getFloatTimeDomainData(detectBuf);
-      const raw = E.detectPitch(detectBuf, ctx.sampleRate);
+      // Analyse only the most recent ~32 ms, so the reading is as fresh as possible.
+      const raw = E.detectPitch(detectBuf.subarray(detectBuf.length - TUNE_WINDOW), ctx.sampleRate);
       if (raw) {
         // Ignore a single reading that jumps far away (a detection glitch), keep real note changes.
         const prev = recent[recent.length - 1];
@@ -275,15 +280,29 @@
       } else {
         recent = [];
       }
-      const f = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
-      const tc = 0.008 + (1 - v.autotune) * 0.12; // 100% = fast, firm snap; lower = gentler glide
+      const now = ctx.currentTime;
+      let f = recent.length ? recent[recent.length - 1] : 0;
+      // Your pitch keeps moving while we measure: predict where it is *now* from how fast it's sliding,
+      // otherwise every corrected note lands a little sharp (going up) or flat (going down).
+      if (f && history.length && now - history[history.length - 1].t < 0.06) {
+        const prev = history[history.length - 1];
+        const slope = Math.max(-3, Math.min(3, Math.log2(f / prev.f) / Math.max(0.008, now - prev.t))); // octaves per second
+        slopeAvg = slopeAvg * 0.5 + slope * 0.5;
+        f *= Math.pow(2, slopeAvg * TUNE_LEAD);
+      } else {
+        slopeAvg = 0;
+      }
+      if (raw) history.push({ t: now, f: recent[recent.length - 1] });
+      else history = [];
+      if (history.length > 4) history.shift();
+      const tc = 0.004 + (1 - v.autotune) * 0.12; // 100% = instant, robotic snap; lower = gentler glide
       if (f) {
         const sung = f * Math.pow(2, v.pitch / 12);
         const sungMidi = 69 + 12 * Math.log2(sung / 440);
         const nearest = E.nearestNote(sung, v.autotuneKey, v.autotuneScale);
         const nearestMidi = Math.round(69 + 12 * Math.log2(nearest / 440));
         // Only move to a new note once you're clearly past the halfway point.
-        if (heldNote === null || (nearestMidi !== heldNote && Math.abs(sungMidi - heldNote) > Math.abs(sungMidi - nearestMidi) + 0.3)) {
+        if (heldNote === null || (nearestMidi !== heldNote && Math.abs(sungMidi - heldNote) > Math.abs(sungMidi - nearestMidi) + 0.15)) {
           heldNote = nearestMidi;
         }
         const target = 440 * Math.pow(2, (heldNote - 69) / 12);

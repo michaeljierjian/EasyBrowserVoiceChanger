@@ -260,6 +260,43 @@ async function engineTests(page) {
     };
     return { clean: await measure({}), tuned: await measure({ autotune: 1 }) };
   });
+  const glide = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const run = async (level) => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      await E.loadPitchWorklet(ctx);
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth';
+      const t0 = ctx.currentTime + 0.2;
+      osc.frequency.setValueAtTime(150, t0); // a voice sliding up and down, like speech
+      osc.frequency.exponentialRampToValueAtTime(260, t0 + 1.5);
+      osc.frequency.exponentialRampToValueAtTime(150, t0 + 3);
+      const lp = ctx.createBiquadFilter(); lp.frequency.value = 2500;
+      const g = ctx.createGain(); g.gain.value = level;
+      const chain = E.createVoiceChain(ctx); chain.set({ ...E.VOICE_DEFAULTS, autotune: 1 });
+      osc.connect(lp).connect(g).connect(chain.input);
+      const cap = []; const sp = ctx.createScriptProcessor(2048, 1, 1);
+      sp.onaudioprocess = (e) => cap.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      chain.output.connect(sp); sp.connect(ctx.destination);
+      osc.start();
+      await new Promise((r) => setTimeout(r, 3600));
+      chain.dispose(); ctx.close();
+      const all = new Float32Array(cap.length * 2048); cap.forEach((c, i) => all.set(c, i * 2048));
+      const sr = ctx.sampleRate; const seg = all.subarray(sr * 0.4, sr * 3.2);
+      let on = 0, n = 0;
+      for (let i = 0; i + 1024 <= seg.length; i += 480) {
+        const x = seg.subarray(i, i + 1024); let best = 0, lagB = 0;
+        for (let lag = 150; lag <= 340; lag++) { let s2 = 0; for (let k = 0; k < 1024 - lag; k++) s2 += x[k] * x[k + lag]; if (s2 > best) { best = s2; lagB = lag; } }
+        if (!lagB) continue;
+        const midi = 69 + 12 * Math.log2(sr / lagB / 440);
+        n++; if (Math.abs(midi - Math.round(midi)) * 100 < 15) on++;
+      }
+      return on / n;
+    };
+    return { normal: await run(0.2), quiet: await run(0.01) };
+  });
+  check('autotune locks a sliding voice onto notes (hard-tune effect)', glide.normal > 0.75, `${Math.round(glide.normal * 100)}% on a note (no autotune ≈ 30%)`);
+  check('…even with a quiet microphone', glide.quiet > 0.75, `${Math.round(glide.quiet * 100)}% on a note`);
   check('autotune is smooth (no extra choppiness over the clean voice)', chop.tuned - chop.clean < 0.02,
     `volume stutter ${(chop.clean * 100).toFixed(1)}% clean → ${(chop.tuned * 100).toFixed(1)}% with autotune`);
   check('live: autotune works together with the pitch slider', Math.abs(live.withPitch - 293.66) / 293.66 < 0.02, `${live.withPitch.toFixed(1)} Hz (220 Hz +5.4 st → D)`);

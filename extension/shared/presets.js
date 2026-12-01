@@ -204,7 +204,7 @@
       x[i] = v;
       energy += v * v;
     }
-    if (Math.sqrt(energy / n) < 0.01) return 0; // too quiet
+    if (Math.sqrt(energy / n) < 0.0015) return 0; // too quiet (about -56 dB)
     const sr = sampleRate / 2;
     const minLag = Math.max(2, Math.floor(sr / maxF));
     const maxLag = Math.min(Math.floor(sr / minF), (n >> 1) - 1);
