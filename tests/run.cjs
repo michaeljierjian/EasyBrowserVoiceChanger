@@ -139,6 +139,64 @@ async function engineTests(page) {
   const bad = voices.filter((v) => !v.finite || v.rms < 0.01 || v.peak > 3);
   check(`all ${voices.length} built-in voices produce clean, stable audio`, bad.length === 0,
     bad.map((v) => `${v.name}: rms ${v.rms.toFixed(3)} peak ${v.peak.toFixed(2)}`).join(', '));
+
+  console.log('\nAutotune');
+  const det = await page.evaluate(() => {
+    const E = window.EBVC;
+    const sr = 48000;
+    const tone = (f) => Float32Array.from({ length: 2048 }, (_, i) => 0.4 * Math.sin((2 * Math.PI * f * i) / sr) + 0.15 * Math.sin((4 * Math.PI * f * i) / sr));
+    return {
+      freqs: [110, 196, 220, 440, 660].map((f) => [f, E.detectPitch(tone(f), sr)]),
+      silence: E.detectPitch(new Float32Array(2048), sr),
+      noise: E.detectPitch(Float32Array.from({ length: 2048 }, () => Math.random() * 0.6 - 0.3), sr),
+      a: E.nearestNote(450), aMajor: E.nearestNote(450, 0, 1), bMajor: E.nearestNote(470, 0, 1), dMinor: E.nearestNote(311, 2, 2),
+    };
+  });
+  check('pitch detector finds the note being sung', det.freqs.every(([f, got]) => Math.abs(got - f) / f < 0.015),
+    det.freqs.map(([f, got]) => `${f}→${got.toFixed(1)}`).join(' '));
+  check('…and ignores silence and noise', det.silence === 0 && det.noise === 0);
+  check('notes snap to the right key and scale',
+    Math.abs(det.a - 440) < 0.01 && Math.abs(det.aMajor - 440) < 0.01 && Math.abs(det.bMajor - 493.88) < 0.1 && Math.abs(det.dMinor - 293.66) < 0.1,
+    `${det.a.toFixed(1)} ${det.aMajor.toFixed(1)} ${det.bMajor.toFixed(1)} ${det.dMinor.toFixed(1)}`);
+  const live = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const run = async (inF, params) => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = inF;
+      const g = ctx.createGain();
+      g.gain.value = 0.4;
+      const chain = E.createVoiceChain(ctx);
+      chain.set({ ...E.VOICE_DEFAULTS, ...params });
+      const an = ctx.createAnalyser();
+      an.fftSize = 2048;
+      osc.connect(g).connect(chain.input);
+      chain.output.connect(an);
+      osc.start();
+      await new Promise((r) => setTimeout(r, 900));
+      const reads = [];
+      const buf = new Float32Array(2048);
+      for (let i = 0; i < 6; i++) {
+        an.getFloatTimeDomainData(buf);
+        reads.push(E.detectPitch(buf, ctx.sampleRate));
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      chain.dispose();
+      ctx.close();
+      reads.sort((a, b) => a - b);
+      return reads[3];
+    };
+    return {
+      chromatic: await run(450, { autotune: 1 }),
+      major: await run(470, { autotune: 1, autotuneScale: 1 }),
+      withPitch: await run(220, { autotune: 1, pitch: 5.4 }),
+    };
+  });
+  check('live: an off-key tone (450 Hz) is pulled onto A (440 Hz)', Math.abs(live.chromatic - 440) / 440 < 0.02, `${live.chromatic.toFixed(1)} Hz`);
+  check('live: in C major, 470 Hz is pulled onto B (494 Hz)', Math.abs(live.major - 493.88) / 493.88 < 0.02, `${live.major.toFixed(1)} Hz`);
+  check('live: autotune works together with the pitch slider', Math.abs(live.withPitch - 293.66) / 293.66 < 0.02, `${live.withPitch.toFixed(1)} Hz (220 Hz +5.4 st → D)`);
 }
 
 async function studioTests(browser, base, wav) {
@@ -153,7 +211,8 @@ async function studioTests(browser, base, wav) {
 
   console.log('\nStudio');
   const voiceCount = await page.locator('.voice').count();
-  check('voice grid shows every built-in voice', voiceCount === 21, `${voiceCount} voices`);
+  const N = await page.evaluate(() => window.EBVC.BUILTIN_VOICES.length);
+  check('voice grid shows every built-in voice', voiceCount === N && N >= 23, `${voiceCount} voices`);
 
   await page.click('#startBtn');
   await page.waitForFunction(() => window.EBVC.studio.live.running, null, { timeout: 8000 });
@@ -360,9 +419,9 @@ async function studioTests(browser, base, wav) {
   check('share code is generated', code.startsWith('EBVC1:'));
   await page.evaluate((c) => window.EBVC.studio.importVoices(c), code);
   await page.waitForFunction(() => document.querySelector('.voice.active .name')?.textContent.startsWith('Shared Bot'));
-  check('share code imports as a new voice', (await page.locator('.voice').count()) === 23);
+  check('share code imports as a new voice', (await page.locator('.voice').count()) === N + 2);
   await page.evaluate((c) => window.EBVC.studio.importVoices(`junk ${c.slice(0, 10)}`), code);
-  check('bad share codes are rejected gracefully', (await page.locator('.voice').count()) === 23);
+  check('bad share codes are rejected gracefully', (await page.locator('.voice').count()) === N + 2);
   const parsed = await page.evaluate(() => [
     'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42',
     'https://youtu.be/dQw4w9WgXcQ?si=abc',
@@ -382,7 +441,7 @@ async function studioTests(browser, base, wav) {
   check('built-in voices have no Remove button', (await page.locator('.voice:has(.name:text-is("Robot")) .remove').count()) === 0);
   page.once('dialog', (d) => d.accept());
   await page.click('.voice:has(.name:text-is("Shared Bot")) .remove');
-  await page.waitForFunction(() => document.querySelectorAll('.voice').length === 22);
+  await page.waitForFunction((n) => document.querySelectorAll('.voice').length === n + 1, N);
   check('custom voices have a Remove button that works', (await page.textContent('.voice.active .name')) === 'Natural');
 
   // ---------- Settings: shortcuts ----------
@@ -456,12 +515,12 @@ async function studioTests(browser, base, wav) {
   await page.click('#deleteAllBtn');
   await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 0);
   check('Delete everything clears sounds and voices',
-    (await page.locator('.voice').count()) === 21 && (await getSettings()).shortcuts.nextVoice === 'Shift+N');
+    (await page.locator('.voice').count()) === N && (await getSettings()).shortcuts.nextVoice === 'Shift+N');
   page.once('dialog', (d) => d.accept());
   await page.setInputFiles('#restoreFile', backupPath);
   await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 2);
   check('Restore brings everything back',
-    (await page.locator('.voice').count()) === 21 + backup.customVoices.length && (await getSettings()).shortcuts.nextVoice === 'Shift+K');
+    (await page.locator('.voice').count()) === N + backup.customVoices.length && (await getSettings()).shortcuts.nextVoice === 'Shift+K');
   if (SHOTS) {
     await page.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
     await sleep(200);

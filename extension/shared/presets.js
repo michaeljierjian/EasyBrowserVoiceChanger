@@ -11,6 +11,9 @@
   /** Every knob a voice can turn. `scale: 'log'` means the slider moves logarithmically. */
   E.VOICE_PARAMS = [
     { key: 'pitch', label: 'Pitch', group: 'Pitch', min: -12, max: 12, step: 0.5, def: 0, unit: 'st' },
+    { key: 'autotune', label: 'Autotune', group: 'Pitch', min: 0, max: 1, step: 0.01, def: 0, unit: '%' },
+    { key: 'autotuneKey', label: 'Tune key', group: 'Pitch', min: 0, max: 11, step: 1, def: 0, unit: 'note' },
+    { key: 'autotuneScale', label: 'Tune scale', group: 'Pitch', min: 0, max: 2, step: 1, def: 0, unit: 'scale' },
 
     { key: 'bass', label: 'Bass', group: 'Tone', min: -15, max: 15, step: 0.5, def: 0, unit: 'dB' },
     { key: 'treble', label: 'Treble', group: 'Tone', min: -15, max: 15, step: 0.5, def: 0, unit: 'dB' },
@@ -50,6 +53,8 @@
     v('robot', 'Robot', { robot: 0.8, robotFreq: 60, metal: 0.55 }),
     v('android', 'Android', { pitch: -2, robot: 0.5, robotFreq: 120, metal: 0.4, chorus: 0.3, highCut: 8000 }),
     v('alien', 'Alien', { pitch: 3, robot: 0.5, robotFreq: 300, chorus: 0.6, reverb: 0.2 }),
+    v('hardtune', 'Hard Tune', { autotune: 1, treble: 1 }),
+    v('popstar', 'Pop Star', { autotune: 0.75, autotuneScale: 1, treble: 2, echo: 0.15, echoTime: 0.18, echoFeedback: 0.2, reverb: 0.2, reverbSize: 2 }),
     v('radio', 'Radio', { lowCut: 400, highCut: 3200, distortion: 0.25, gain: 2 }),
     v('phone', 'Telephone', { bass: -6, lowCut: 350, highCut: 3400, distortion: 0.1, gain: 2 }),
     v('walkie', 'Walkie-talkie', { lowCut: 600, highCut: 2800, distortion: 0.6, gain: 1 }),
@@ -104,6 +109,7 @@
   E.describeVoice = (voice) => {
     const parts = [];
     if (voice.pitch) parts.push(`${voice.pitch > 0 ? '+' : '−'}${Math.abs(voice.pitch)} st`);
+    if (voice.autotune > 0.05) parts.push('autotune');
     if (voice.robot > 0.05) parts.push('robot');
     if (voice.metal > 0.05) parts.push('metal');
     if (voice.distortion > 0.05) parts.push('grit');
@@ -118,6 +124,73 @@
   /** Recognise virtual cable devices so we never process (or loop) our own output. */
   E.isVirtualDevice = (label = '') =>
     /voicechanger|vb-audio|cable (input|output)|blackhole|voicemeeter|ebvc_/i.test(label);
+
+  /* ---------- autotune helpers ---------- */
+  E.NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  E.SCALE_NAMES = ['Chromatic', 'Major', 'Minor'];
+  const SCALES = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+
+  /** Frequency of the note in (key, scale) closest to f. */
+  E.nearestNote = (f, key = 0, scale = 0) => {
+    const notes = SCALES[scale] || SCALES[0];
+    const midi = 69 + 12 * Math.log2(f / 440);
+    let best = Math.round(midi);
+    let bestDist = Infinity;
+    for (let m = Math.floor(midi) - 2; m <= Math.ceil(midi) + 2; m++) {
+      if (!notes.includes((((m - key) % 12) + 12) % 12)) continue;
+      const d = Math.abs(m - midi);
+      if (d < bestDist) { bestDist = d; best = m; }
+    }
+    return 440 * Math.pow(2, (best - 69) / 12);
+  };
+
+  /**
+   * Pitch of a voice/instrument snippet in Hz, or 0 if there's no clear pitch (silence,
+   * noise, "s" sounds). Normalised autocorrelation on a 2× decimated signal: cheap enough
+   * to run ~30 times a second in any page.
+   */
+  E.detectPitch = (buf, sampleRate, minF = 70, maxF = 1000) => {
+    const n = buf.length >> 1;
+    const x = E._pitchScratch && E._pitchScratch.length === n ? E._pitchScratch : (E._pitchScratch = new Float32Array(n));
+    let energy = 0;
+    for (let i = 0; i < n; i++) {
+      const v = (buf[2 * i] + buf[2 * i + 1]) * 0.5;
+      x[i] = v;
+      energy += v * v;
+    }
+    if (Math.sqrt(energy / n) < 0.01) return 0; // too quiet
+    const sr = sampleRate / 2;
+    const minLag = Math.max(2, Math.floor(sr / maxF));
+    const maxLag = Math.min(Math.floor(sr / minF), (n >> 1) - 1);
+    const w = n - maxLag;
+    const nsdf = new Float32Array(maxLag + 2);
+    let top = 0;
+    for (let lag = minLag; lag <= maxLag + 1; lag++) {
+      let ac = 0;
+      let e = 0;
+      for (let i = 0; i < w; i++) {
+        const a = x[i];
+        const b = x[i + lag];
+        ac += a * b;
+        e += a * a + b * b;
+      }
+      nsdf[lag] = e > 0 ? (2 * ac) / e : 0;
+      if (lag <= maxLag && nsdf[lag] > top) top = nsdf[lag];
+    }
+    if (top < 0.6) return 0; // not clearly pitched
+    const threshold = top * 0.9;
+    for (let lag = minLag + 1; lag <= maxLag; lag++) {
+      const c = nsdf[lag];
+      if (c >= threshold && c >= nsdf[lag - 1] && c >= nsdf[lag + 1]) {
+        const a = nsdf[lag - 1];
+        const b = nsdf[lag + 1];
+        const den = a - 2 * c + b;
+        const shift = den ? (0.5 * (a - b)) / den : 0; // parabolic interpolation
+        return sr / (lag + shift);
+      }
+    }
+    return 0;
+  };
 
   E.uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 

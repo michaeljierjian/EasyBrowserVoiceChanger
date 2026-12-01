@@ -984,6 +984,8 @@
         if ((p.key === 'lowCut' && v <= p.min) || (p.key === 'highCut' && v >= p.max)) return 'off';
         return v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`;
       case 's': return `${v.toFixed(2)} s`;
+      case 'note': return E.NOTE_NAMES[Math.round(v)] || 'C';
+      case 'scale': return E.SCALE_NAMES[Math.round(v)] || E.SCALE_NAMES[0];
       default: return `${Math.round(v * 100)}%`;
     }
   };

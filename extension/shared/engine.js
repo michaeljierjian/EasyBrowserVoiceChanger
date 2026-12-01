@@ -19,9 +19,9 @@
 
   const SMOOTH = 0.025; // seconds, for click-free parameter changes
 
-  const ramp = (ctx, param, value) => {
+  const ramp = (ctx, param, value, tc = SMOOTH) => {
     param.cancelScheduledValues(ctx.currentTime);
-    param.setTargetAtTime(value, ctx.currentTime, SMOOTH);
+    param.setTargetAtTime(value, ctx.currentTime, tc);
   };
   const makeGain = (ctx, value = 1) => {
     const g = ctx.createGain();
@@ -75,14 +75,14 @@
     return {
       input,
       output,
-      setSemitones(st) {
+      setSemitones(st, tc = SMOOTH) {
         const ratio = Math.pow(2, st / 12);
         const sweep = Math.abs(ratio - 1) * cycle;
         const up = ratio > 1;
         for (const l of lines) {
           // Pitch up: delay shrinks over each cycle. Pitch down: delay grows.
-          ramp(ctx, l.delay.delayTime, up ? BASE + sweep : BASE);
-          ramp(ctx, l.depth.gain, up ? -sweep : sweep);
+          ramp(ctx, l.delay.delayTime, up ? BASE + sweep : BASE, tc);
+          ramp(ctx, l.depth.gain, up ? -sweep : sweep, tc);
         }
       },
       dispose() {
@@ -216,6 +216,42 @@
 
     for (const o of oscillators) o.start();
 
+    // Autotune: ~30×/s, find the note being sung and steer the pitch shifter onto the
+    // nearest note of the chosen key/scale. Strength = how fast it snaps (100% = robotic).
+    const detector = ctx.createAnalyser();
+    detector.fftSize = 2048;
+    input.connect(detector);
+    const detectBuf = new Float32Array(detector.fftSize);
+    const realtime = typeof OfflineAudioContext === 'undefined' || !(ctx instanceof OfflineAudioContext);
+    let tuneTimer = 0;
+    let lastPitch = 0;
+    let tuned = { st: 0, at: 0 };
+    const tuneTick = () => {
+      const v = current;
+      if (!v || ctx.state !== 'running') return;
+      detector.getFloatTimeDomainData(detectBuf);
+      const f = E.detectPitch(detectBuf, ctx.sampleRate);
+      const tc = 0.004 + (1 - v.autotune) * 0.09; // 100% → near-instant snap
+      if (f) {
+        const sung = f * Math.pow(2, v.pitch / 12);
+        const target = E.nearestNote(sung, v.autotuneKey, v.autotuneScale);
+        const st = Math.max(-12.5, Math.min(12.5, 12 * Math.log2(target / f))); // from the sung note straight to the target
+        tuned = { st, at: ctx.currentTime };
+        lastPitch = f;
+        shifter.setSemitones(st, tc);
+      } else if (lastPitch && ctx.currentTime - tuned.at > 0.25) {
+        lastPitch = 0; // no clear note for a moment: relax back to the voice's own pitch
+        shifter.setSemitones(v.pitch, 0.05);
+      }
+    };
+    const setTuning = (on) => {
+      if (on && !tuneTimer && realtime) tuneTimer = setInterval(tuneTick, 33);
+      if (!on && tuneTimer) {
+        clearInterval(tuneTimer);
+        tuneTimer = 0;
+      }
+    };
+
     let current = null;
     return {
       input,
@@ -225,8 +261,10 @@
         const v = { ...E.VOICE_DEFAULTS, ...voiceIn };
         current = v;
 
-        const pitchOn = Math.abs(v.pitch) >= 0.01;
-        shifter.setSemitones(pitchOn ? v.pitch : 0);
+        const tuning = v.autotune > 0.005;
+        const pitchOn = Math.abs(v.pitch) >= 0.01 || tuning;
+        if (!tuning || !lastPitch) shifter.setSemitones(Math.abs(v.pitch) >= 0.01 ? v.pitch : 0);
+        setTuning(tuning);
         ramp(ctx, pitchWet.gain, pitchOn ? 1 : 0);
         ramp(ctx, pitchDry.gain, pitchOn ? 0 : 1);
 
@@ -272,6 +310,7 @@
         ramp(ctx, output.gain, E.dbToGain(v.gain));
       },
       dispose() {
+        setTuning(false);
         shifter.dispose();
         for (const o of oscillators) {
           try { o.stop(); } catch (_) { /* already stopped */ }

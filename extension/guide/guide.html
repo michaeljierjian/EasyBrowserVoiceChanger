@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="ebvc-version" content="1.4.0">
+  <meta name="ebvc-version" content="1.5.0">
   <title>How to use · Easy Browser Voice Changer</title>
   <meta name="description" content="How to use Easy Browser Voice Changer: a free voice changer, soundboard and music mixer for Discord and any game you play. Step-by-step setup for Windows, macOS and Linux.">
   <meta name="theme-color" content="#5b5bd6">
@@ -12,18 +12,18 @@
   <meta property="og:title" content="How to use Easy Browser Voice Changer">
   <meta property="og:description" content="Step-by-step setup for the free browser voice changer, soundboard and music mixer. Works in Discord and any game you play.">
   <meta property="og:url" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/guide/guide.html">
-  <meta property="og:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=2">
+  <meta property="og:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=3">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="../icons/icon-32.png?v=1.4.0">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.4.0">
-  <link rel="stylesheet" href="guide.css?v=1.4.0">
+  <link rel="icon" href="../icons/icon-32.png?v=1.5.0">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.5.0">
+  <link rel="stylesheet" href="guide.css?v=1.5.0">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="../studio/studio.html">
-      <img src="../icons/icon-32.png?v=1.4.0" alt="" width="22" height="22">
+      <img src="../icons/icon-32.png?v=1.5.0" alt="" width="22" height="22">
       <span>Voice Changer</span>
     </a>
     <div class="top-actions">
@@ -49,6 +49,7 @@
       <a href="#soundboard">Soundboard</a>
       <a href="#youtube">Sounds from YouTube</a>
       <a href="#music">Music</a>
+      <a href="#settings">Settings &amp; shortcuts</a>
       <a href="#extension">The browser extension</a>
       <a href="#tips">Tips &amp; troubleshooting</a>
       <a href="#privacy">Privacy</a>
@@ -120,6 +121,7 @@ bash setup-linux.sh install</pre></div>
         <ul>
           <li><b>Pick a voice</b> by clicking it. The <b>Voice effect</b> switch at the top turns the effect off (your normal voice) without stopping the soundboard.</li>
           <li><b>Hear yourself:</b> turn on <b>Hear myself</b> in the Mix panel. Use headphones to avoid echo.</li>
+          <li><b>Autotune:</b> try <b>Hard Tune</b> (instant, robotic snap) or <b>Pop Star</b>, or add it to any voice in the editor. <b>Autotune</b> sets the strength, and <b>Tune key</b> / <b>Tune scale</b> choose which notes it snaps to (<b>Chromatic</b> works with anything). It works best when you sing or hum.</li>
           <li><b>Make your own:</b> click <b>New voice</b>, or hover over any voice and click ✎. Move the sliders (pitch, bass, robot, echo…) and listen live, then press <b>Save</b>.</li>
           <li><b>Share a voice:</b> in the editor, press <b>Copy share code</b> and send it to a friend. They click <b>Import / share</b> and paste it.</li>
           <li><b>Remove a voice you made:</b> hover over it and click 🗑.</li>
@@ -160,13 +162,24 @@ bash setup-linux.sh install</pre></div>
         <p class="note">Turn on <b>Hear sounds &amp; music</b> to hear it yourself. If the music sounds choppy on the call, turn off noise suppression in Discord.</p>
       </section>
 
+      <section id="settings">
+        <h2>Settings &amp; shortcuts</h2>
+        <p>Open <b>Settings</b> with the gear button at the top of the voice changer.</p>
+        <ul>
+          <li><b>Shortcuts:</b> see and change every keyboard shortcut. Click one and press the keys you want (combos like Shift+V work). Defaults: <b>Shift+V</b> voice effect on/off, <b>Shift+N</b> / <b>Shift+P</b> next/previous voice, <b>Esc</b> stop sounds. You can give each sound its own key too.</li>
+          <li><b>Audio:</b> noise suppression, echo cancellation, auto volume and (with the extension) website mode.</li>
+          <li><b>Backup:</b> your voices and sounds are saved in your browser only. Download a backup to keep them safe or move them to another computer.</li>
+        </ul>
+        <p class="note">Shortcuts work while the voice changer tab (or, with the extension, the browser) is focused, not while a game window is in front.</p>
+      </section>
+
       <section id="extension">
         <h2>The browser extension (optional)</h2>
         <p>The website does almost everything. The extension adds:</p>
         <ul>
           <li><b>Website mode:</b> your voice changes automatically on Discord in the browser, Google Meet, Zoom and other sites. No virtual mic is needed for those.</li>
           <li><b>Sounds from YouTube.</b></li>
-          <li><b>A toolbar button</b> to switch voices and play sounds from any tab, plus <b>keyboard shortcuts</b> (Alt+Shift+V on/off, Alt+Shift+N next voice, Alt+Shift+S stop sounds).</li>
+          <li><b>A toolbar button</b> to switch voices and play sounds from any tab, plus <b>browser-wide keyboard shortcuts</b> (Alt+Shift+V on/off, Alt+Shift+N next voice, Alt+Shift+S stop sounds). Change them in Settings → Shortcuts.</li>
         </ul>
         <p><a class="btn sm" href="https://github.com/michaeljierjian/EasyBrowserVoiceChanger/archive/refs/heads/main.zip">Download the extension (ZIP)</a></p>
         <div class="two">
@@ -231,7 +244,7 @@ bash setup-linux.sh install</pre></div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="../studio/update.js?v=1.4.0"></script>
-  <script src="guide.js?v=1.4.0"></script>
+  <script src="../studio/update.js?v=1.5.0"></script>
+  <script src="guide.js?v=1.5.0"></script>
 </body>
 </html>

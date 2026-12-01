@@ -14,7 +14,7 @@ The [website](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extensio
   | Alt+Shift+S | Stop all sounds |
   | (choose your own) | Play soundboard sound 1–8 |
 
-  Change them in `about:addons` → ⚙ → **Manage Extension Shortcuts** (Firefox), or at `chrome://extensions/shortcuts`.
+  See and change them in the voice changer's **Settings → Shortcuts** (Firefox), or at `chrome://extensions/shortcuts` (Chrome, Edge, Brave).
 
 ## Install
 

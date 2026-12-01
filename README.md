@@ -12,7 +12,8 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 
 ## Features
 
-- **21 built-in voices**: Deep, Demon, Chipmunk, Robot, Alien, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
+- **23 built-in voices**: Deep, Demon, Chipmunk, Robot, Alien, Hard Tune, Pop Star, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
+- **Autotune**: snaps your voice to the nearest note, from a natural polish to the robotic pop-star sound. Pick a key and scale, and add it to any voice.
 - **Make your own voices** with simple sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb), and share them with friends as a short code or a file.
 - **Soundboard**: add audio files, video files (the sound is kept) or YouTube clips. Trim each one to just the part you want, and play them with a click or a key.
 - **Music**: mix Spotify or any other music into your mic.
@@ -106,12 +107,16 @@ The voice changer opens with a setup guide the first time.
 Turn on **Hear sounds & music** to hear it yourself. If the music sounds choppy on the call, turn off noise suppression in Discord or your call app.
 
 ### Custom voices and sharing
+- **Autotune:** try the **Hard Tune** or **Pop Star** voices, or add autotune to any voice in the editor. **Autotune** sets the strength (100% = instant, robotic snap; lower = more natural). **Tune key** and **Tune scale** pick which notes it snaps to; **Chromatic** works with anything.
 - **New voice** starts from scratch. Hover over any voice and click ✎ to edit it (built-in voices are saved as a copy).
 - Press **Start** and turn on **Hear myself** to hear your changes live while you edit.
 - **Copy share code** gives you a short `EBVC1:…` code. Your friends paste it into **Import / share** to get the same voice.
 - **Export my voices** saves all your custom voices as a file you can back up or share.
 
-### Keyboard shortcuts (extension)
+### Keyboard shortcuts
+See and change every shortcut in **Settings → Shortcuts** (the gear at the top). In the voice changer tab: Shift+V voice effect on/off, Shift+N / Shift+P next/previous voice, Esc stop sounds, plus any keys you give your sounds.
+
+Browser-wide shortcuts (extension, work in any tab):
 | Shortcut | Action |
 |---|---|
 | Alt+Shift+V | Turn the voice effect on/off |
@@ -119,13 +124,15 @@ Turn on **Hear sounds & music** to hear it yourself. If the music sounds choppy 
 | Alt+Shift+S | Stop all sounds |
 | (choose your own) | Play soundboard sound 1–8 |
 
-Change them in `about:addons` → ⚙ → **Manage Extension Shortcuts** (Firefox), or at `chrome://extensions/shortcuts`.
+Change them in **Settings → Shortcuts** (Firefox), or at `chrome://extensions/shortcuts` (Chrome, Edge, Brave).
 
 ---
 
 ## Privacy
 
 Everything runs on your own computer. Your voice, sounds and settings are never uploaded anywhere. There are no accounts, no tracking and no ads.
+
+They're saved in your browser, so use **Settings → Backup** to download a backup or move everything to another computer.
 
 ## Troubleshooting
 

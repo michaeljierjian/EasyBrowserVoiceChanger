@@ -1,8 +1,16 @@
 # Voices
 
-- **Pick a voice** by clicking it. There are 21 built-in voices, including Deep, Demon, Chipmunk, Robot, Alien, Radio, Walkie-talkie, Cave, Ghost and Underwater.
+- **Pick a voice** by clicking it. There are 23 built-in voices, including Deep, Demon, Chipmunk, Robot, Alien, Hard Tune, Pop Star, Radio, Walkie-talkie, Cave, Ghost and Underwater.
 - **Turn the effect off:** the **Voice effect** switch at the top switches between the effect and your normal voice. The soundboard and music keep working either way.
 - **Hear yourself:** turn on **Hear myself** in the Mix panel. Use headphones to avoid echo.
+
+## Autotune
+
+Autotune snaps your voice to the nearest musical note.
+
+- Try the **Hard Tune** voice (instant, robotic snap) or **Pop Star** (tuned, with a little echo).
+- Add it to any voice in the editor: **Autotune** sets the strength (100% = instant snap; lower = more natural), **Tune key** and **Tune scale** choose which notes it snaps to. **Chromatic** works with anything; pick a key and Major/Minor to match a song.
+- It works best when you sing or hum. Speech gets a fun, robotic wobble.
 
 ## Make your own
 

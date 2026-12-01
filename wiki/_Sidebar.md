@@ -7,6 +7,7 @@
 - [[Soundboard]]
 - [[Sounds from YouTube]]
 - [[Music]]
+- [[Settings and Shortcuts]]
 - [[Browser Extension]]
 - [[Troubleshooting]]
 - [[Privacy]]

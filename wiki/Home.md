@@ -15,6 +15,7 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 - **[[Soundboard]]**: add sounds from audio or video files, trim them, edit or remove them.
 - **[[Sounds from YouTube]]**: record a clip straight from a YouTube video.
 - **[[Music]]**: play Spotify or other music into your mic.
+- **[[Settings and Shortcuts]]**: keyboard shortcuts, microphone options and backups.
 - **[[Browser Extension]]**: optional extras like automatic voice changing on websites, YouTube clips and keyboard shortcuts.
 
 ## Help
