@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="ebvc-version" content="1.5.0">
+  <meta name="ebvc-version" content="1.6.0">
   <title>How to use · Easy Browser Voice Changer</title>
   <meta name="description" content="How to use Easy Browser Voice Changer: a free voice changer, soundboard and music mixer for Discord and any game you play. Step-by-step setup for Windows, macOS and Linux.">
   <meta name="theme-color" content="#5b5bd6">
@@ -12,18 +12,18 @@
   <meta property="og:title" content="How to use Easy Browser Voice Changer">
   <meta property="og:description" content="Step-by-step setup for the free browser voice changer, soundboard and music mixer. Works in Discord and any game you play.">
   <meta property="og:url" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/guide/guide.html">
-  <meta property="og:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=3">
+  <meta property="og:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=4">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="../icons/icon-32.png?v=1.5.0">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.5.0">
-  <link rel="stylesheet" href="guide.css?v=1.5.0">
+  <link rel="icon" href="../icons/icon-32.png?v=1.6.0">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.6.0">
+  <link rel="stylesheet" href="guide.css?v=1.6.0">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="../studio/studio.html">
-      <img src="../icons/icon-32.png?v=1.5.0" alt="" width="22" height="22">
+      <img src="../icons/icon-32.png?v=1.6.0" alt="" width="22" height="22">
       <span>Voice Changer</span>
     </a>
     <div class="top-actions">
@@ -46,6 +46,7 @@
       <a class="sub" href="#mic-mac">macOS</a>
       <a class="sub" href="#mic-linux">Linux</a>
       <a href="#voices">Voices</a>
+      <a href="#mic-tools">Mic &amp; backgrounds</a>
       <a href="#soundboard">Soundboard</a>
       <a href="#youtube">Sounds from YouTube</a>
       <a href="#music">Music</a>
@@ -119,6 +120,8 @@ bash setup-linux.sh install</pre></div>
       <section id="voices">
         <h2>Voices</h2>
         <ul>
+          <li><b>Your home screen</b> shows your pinned voices. Click <b>Voice library</b> to search and browse every voice by category. Click the 📌 pin on a voice to add it to (or remove it from) your home screen.</li>
+          <li><b>Random</b> picks a surprise voice (also <b>Shift+R</b>).</li>
           <li><b>Pick a voice</b> by clicking it. The <b>Voice effect</b> switch at the top turns the effect off (your normal voice) without stopping the soundboard.</li>
           <li><b>Hear yourself:</b> turn on <b>Hear myself</b> in the Mix panel. Use headphones to avoid echo.</li>
           <li><b>Autotune:</b> try <b>Hard Tune</b> (instant, robotic snap) or <b>Pop Star</b>, or add it to any voice in the editor. <b>Autotune</b> sets the strength, and <b>Tune key</b> / <b>Tune scale</b> choose which notes it snaps to (<b>Chromatic</b> works with anything). It works best when you sing or hum.</li>
@@ -128,13 +131,29 @@ bash setup-linux.sh install</pre></div>
         </ul>
       </section>
 
+      <section id="mic-tools">
+        <h2>Mic &amp; backgrounds</h2>
+        <ul>
+          <li><b>Mute mic</b> silences your voice while sounds, music and the background keep playing. Shortcut: <b>Shift+M</b>.</li>
+          <li><b>Test my voice</b> records 4 seconds of your changed voice and plays it back to you. Great if you don't have headphones.</li>
+          <li><b>Background</b> plays rain, a thunderstorm, wind, ocean waves, radio static, café chatter, a spaceship hum, a campfire or underwater sounds quietly under your voice. Everyone hears it. Set its volume right below.</li>
+          <li><b>Lower music while I talk</b> turns your music down automatically whenever you speak.</li>
+          <li><b>Push-to-change:</b> in Settings → Shortcuts, set <b>Hold for voice effect</b>. Then the effect is only on while you hold that key.</li>
+        </ul>
+      </section>
+
       <section id="soundboard">
         <h2>Soundboard</h2>
         <ul>
+          <li><b>Free sounds:</b> click <b>Free sounds</b> for 16 classics made for this app (air horn, ba-dum-tss, sad trombone, buzzer, drum roll, applause, crickets and more). Preview them and add the ones you like.</li>
+          <li><b>Record:</b> click <b>Record</b> to record your mic (with or without the voice effect), then trim it.</li>
           <li><b>Add sounds:</b> drag audio files (mp3, wav, ogg, m4a…) or <b>video files</b> (mp4, webm) onto the page, or click <b>Add sounds</b>. For videos, only the sound is kept.</li>
           <li><b>Trim:</b> each new sound opens in a trim window. Drag the two handles on the waveform to keep just the part you want, press <b>Play</b> to check it, then <b>Add sound</b>. Clips can be up to 60 seconds.</li>
           <li><b>Play:</b> click a sound. Everyone on your call hears it. <b>Stop all</b> (or the Esc key) stops everything.</li>
           <li><b>Edit or remove:</b> hover over a sound and click <b>Edit</b> to rename it, change its volume, trim it again or give it a shortcut key. Click <b>Remove</b> to delete it.</li>
+          <li><b>How it plays</b> (in Edit): choose what happens if you press it while it's playing (start over, play another copy on top, or stop it), turn on <b>Loop</b>, or set <b>Who hears it</b> to <b>Only me</b>.</li>
+          <li><b>Categories:</b> give sounds a category in Edit. Category buttons and a search box appear above the soundboard.</li>
+          <li><b>Even volumes:</b> loud and quiet sounds are evened out automatically (Settings → Audio).</li>
           <li><b>Shortcut keys</b> work while the voice changer tab is focused.</li>
         </ul>
       </section>
@@ -166,7 +185,7 @@ bash setup-linux.sh install</pre></div>
         <h2>Settings &amp; shortcuts</h2>
         <p>Open <b>Settings</b> with the gear button at the top of the voice changer.</p>
         <ul>
-          <li><b>Shortcuts:</b> see and change every keyboard shortcut. Click one and press the keys you want (combos like Shift+V work). Defaults: <b>Shift+V</b> voice effect on/off, <b>Shift+N</b> / <b>Shift+P</b> next/previous voice, <b>Esc</b> stop sounds. You can give each sound its own key too.</li>
+          <li><b>Shortcuts:</b> see and change every keyboard shortcut. Click one and press the keys you want (combos like Shift+V work). Defaults: <b>Shift+V</b> voice effect on/off, <b>Shift+N</b> / <b>Shift+P</b> next/previous voice, <b>Shift+R</b> random voice, <b>Shift+M</b> mute, <b>Esc</b> stop sounds. You can give each voice and each sound its own key too, and set a <b>hold for voice effect</b> key.</li>
           <li><b>Audio:</b> noise suppression, echo cancellation, auto volume and (with the extension) website mode.</li>
           <li><b>Backup:</b> your voices and sounds are saved in your browser only. Download a backup to keep them safe or move them to another computer.</li>
         </ul>
@@ -179,7 +198,7 @@ bash setup-linux.sh install</pre></div>
         <ul>
           <li><b>Website mode:</b> your voice changes automatically on Discord in the browser, Google Meet, Zoom and other sites. No virtual mic is needed for those.</li>
           <li><b>Sounds from YouTube.</b></li>
-          <li><b>A toolbar button</b> to switch voices and play sounds from any tab, plus <b>browser-wide keyboard shortcuts</b> (Alt+Shift+V on/off, Alt+Shift+N next voice, Alt+Shift+S stop sounds). Change them in Settings → Shortcuts.</li>
+          <li><b>A toolbar button</b> to switch voices and play sounds from any tab, plus <b>browser-wide keyboard shortcuts</b> (Alt+Shift+V on/off, Alt+Shift+N next voice, Alt+Shift+M mute, Alt+Shift+S stop sounds). Change them in Settings → Shortcuts.</li>
         </ul>
         <p><a class="btn sm" href="https://github.com/michaeljierjian/EasyBrowserVoiceChanger/archive/refs/heads/main.zip">Download the extension (ZIP)</a></p>
         <div class="two">
@@ -244,7 +263,7 @@ bash setup-linux.sh install</pre></div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="../studio/update.js?v=1.5.0"></script>
-  <script src="guide.js?v=1.5.0"></script>
+  <script src="../studio/update.js?v=1.6.0"></script>
+  <script src="guide.js?v=1.6.0"></script>
 </body>
 </html>

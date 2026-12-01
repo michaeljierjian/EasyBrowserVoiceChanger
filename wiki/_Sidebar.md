@@ -4,6 +4,7 @@
 - [[Quick Start]]
 - [[Virtual Mic Setup]]
 - [[Voices]]
+- [[Mic and Backgrounds]]
 - [[Soundboard]]
 - [[Sounds from YouTube]]
 - [[Music]]

@@ -12,6 +12,7 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 ## Using it
 
 - **[[Voices]]**: pick a voice, make your own, share it with friends.
+- **[[Mic and Backgrounds]]**: mute, test your voice, push-to-change, background ambience.
 - **[[Soundboard]]**: add sounds from audio or video files, trim them, edit or remove them.
 - **[[Sounds from YouTube]]**: record a clip straight from a YouTube video.
 - **[[Music]]**: play Spotify or other music into your mic.

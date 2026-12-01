@@ -1,6 +1,9 @@
 # Voices
 
-- **Pick a voice** by clicking it. There are 23 built-in voices, including Deep, Demon, Chipmunk, Robot, Alien, Hard Tune, Pop Star, Radio, Walkie-talkie, Cave, Ghost and Underwater.
+- **Home screen:** shows your pinned voices. Click **Voice library** to search and browse every voice by category, and click the 📌 pin to add or remove a voice from your home screen. Voices you make are pinned automatically.
+- **Random:** picks a surprise voice (also Shift+R).
+- **Voice keys:** give any pinned voice its own key in Settings → Shortcuts.
+- **Pick a voice** by clicking it. There are 32 built-in voices in 7 categories, including Deep, Demon, Zombie, Chipmunk, Elf, Robot, Cyborg, Alien, Hard Tune, Choir, Radio, Walkie-talkie, Cave, Ghost and Underwater.
 - **Turn the effect off:** the **Voice effect** switch at the top switches between the effect and your normal voice. The soundboard and music keep working either way.
 - **Hear yourself:** turn on **Hear myself** in the Mix panel. Use headphones to avoid echo.
 

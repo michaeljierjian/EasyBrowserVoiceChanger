@@ -44,3 +44,6 @@ header .fx-text { font-size: 12.5px; }
 .head-actions { display: flex; gap: 4px; }
 #muteBtn.muted { background: var(--danger); border-color: transparent; color: #fff; }
 .chip.more { border-style: dashed; color: var(--muted); }
+
+.bg-row { padding-top: 6px; }
+.bg-row select { width: 170px; height: 30px; }

@@ -894,6 +894,16 @@ async function extensionTests(base, wav) {
   await popup.click('.chip:has-text("Chipmunk")');
   await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.chain.voice.pitch === 9, null, { timeout: 4000 });
   check('picking a voice in the popup changes the call instantly', true);
+  await popup.click('#muteBtn');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.voiceVol.gain.value < 0.01, null, { timeout: 4000 });
+  check('Mute in the popup mutes your voice on the call', true);
+  await popup.click('#muteBtn');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.voiceVol.gain.value > 0.5, null, { timeout: 4000 });
+  await popup.selectOption('#bgSelect', 'ocean');
+  await call.waitForFunction(() => { const e = [...window.EBVC.__sessions][0].engine; return e.bg.id === 'ocean' && !!e.bg.src; }, null, { timeout: 6000 });
+  check('a background picked in the popup plays on the call', true);
+  await popup.selectOption('#bgSelect', 'none');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.bg.id === 'none', null, { timeout: 4000 });
 
   // Add a sound in the extension's Studio, play it from the popup, hear it in the call.
   const studio = await ctx.newPage();

@@ -11,7 +11,9 @@ The [website](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extensio
   |---|---|
   | Alt+Shift+V | Turn the voice effect on/off |
   | Alt+Shift+N | Next voice |
+  | Alt+Shift+M | Mute / unmute your voice |
   | Alt+Shift+S | Stop all sounds |
+  | (choose your own) | Random voice |
   | (choose your own) | Play soundboard sound 1–8 |
 
   See and change them in the voice changer's **Settings → Shortcuts** (Firefox), or at `chrome://extensions/shortcuts` (Chrome, Edge, Brave).

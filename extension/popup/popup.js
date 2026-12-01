@@ -25,6 +25,7 @@
     $('fxState').classList.toggle('off', !settings.enabled);
     $('websiteMode').checked = settings.websiteMode;
 
+    $('bgSelect').value = settings.backgroundId || 'none';
     $('muteBtn').classList.toggle('muted', !!settings.micMuted);
     $('muteBtn').textContent = settings.micMuted ? 'Unmute' : 'Mute';
 
@@ -94,6 +95,13 @@
   $('enabled').addEventListener('change', (e) => E.updateSettings({ enabled: e.target.checked }));
   $('websiteMode').addEventListener('change', (e) => E.updateSettings({ websiteMode: e.target.checked }));
   $('stopBtn').addEventListener('click', () => E.sendCommand({ type: 'stop' }));
+  for (const b of E.BACKGROUNDS) {
+    const o = document.createElement('option');
+    o.value = b.id;
+    o.textContent = b.name;
+    $('bgSelect').append(o);
+  }
+  $('bgSelect').addEventListener('change', (e) => E.updateSettings({ backgroundId: e.target.value }));
   $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !state.settings.micMuted }));
   $('randomBtn').addEventListener('click', () => {
     const all = E.allVoices(state.customVoices).filter((v) => v.id !== state.settings.voiceId);

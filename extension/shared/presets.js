@@ -64,6 +64,15 @@
     v('space', 'Space', { chorus: 0.4, echo: 0.4, echoTime: 0.5, echoFeedback: 0.5, reverb: 0.5, reverbSize: 6 }),
     v('ghost', 'Ghost', { pitch: 2, lowCut: 200, highCut: 6000, chorus: 0.7, echo: 0.2, echoTime: 0.4, reverb: 0.55, reverbSize: 5 }),
     v('underwater', 'Underwater', { pitch: -1, bass: 4, highCut: 600, chorus: 0.9 }),
+    v('zombie', 'Zombie', { pitch: -3, lowCut: 150, highCut: 4000, distortion: 0.4, chorus: 0.3, robot: 0.2, robotFreq: 18 }),
+    v('ogre', 'Ogre', { pitch: -11, bass: 6, distortion: 0.15, reverb: 0.1, reverbSize: 1.5 }),
+    v('elf', 'Elf', { pitch: 7, treble: 3, chorus: 0.25, reverb: 0.15, reverbSize: 1.5 }),
+    v('dizzy', 'Dizzy', { pitch: -0.5, chorus: 1, echo: 0.15, echoTime: 0.09, echoFeedback: 0.25 }),
+    v('cyborg', 'Cyborg', { pitch: -1, robot: 0.35, robotFreq: 90, metal: 0.3, echo: 0.15, echoTime: 0.08, echoFeedback: 0.2 }),
+    v('oldradio', 'Old Radio', { lowCut: 500, highCut: 2500, distortion: 0.4, chorus: 0.15, gain: 2 }),
+    v('bathroom', 'Bathroom', { treble: 1, reverb: 0.4, reverbSize: 0.8 }),
+    v('choir', 'Choir', { autotune: 0.5, chorus: 1, reverb: 0.5, reverbSize: 4 }),
+    v('robosinger', 'Robo Singer', { autotune: 1, robot: 0.4, robotFreq: 100, metal: 0.2, reverb: 0.15 }),
   ];
 
   /** Voice library categories (built-in voices); custom voices get their own "My voices" group. */
@@ -83,7 +92,8 @@
     robot: 'robots', android: 'robots', alien: 'robots',
     hardtune: 'music', popstar: 'music',
     radio: 'radio', phone: 'radio', walkie: 'radio', megaphone: 'radio', announcer: 'radio',
-    cave: 'places', space: 'places', underwater: 'places',
+    cave: 'places', space: 'places', underwater: 'places', bathroom: 'places',
+    zombie: 'scary', ogre: 'scary', elf: 'funny', dizzy: 'funny', cyborg: 'robots', oldradio: 'radio', choir: 'music', robosinger: 'music',
   };
   for (const voice of E.BUILTIN_VOICES) voice.category = voice.category || CATEGORY_OF[voice.id] || 'basics';
   E.DEFAULT_PINNED = ['natural', 'deep', 'demon', 'chipmunk', 'robot', 'alien', 'hardtune', 'radio', 'cave', 'ghost'];

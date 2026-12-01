@@ -12,11 +12,14 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 
 ## Features
 
-- **23 built-in voices**: Deep, Demon, Chipmunk, Robot, Alien, Hard Tune, Pop Star, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
+- **32 built-in voices**: Deep, Demon, Zombie, Chipmunk, Elf, Robot, Cyborg, Alien, Hard Tune, Choir, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
 - **Autotune**: snaps your voice to the nearest note, from a natural polish to the robotic pop-star sound. Pick a key and scale, and add it to any voice.
 - **Make your own voices** with simple sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb), and share them with friends as a short code or a file.
-- **Soundboard**: add audio files, video files (the sound is kept) or YouTube clips. Trim each one to just the part you want, and play them with a click or a key.
-- **Music**: mix Spotify or any other music into your mic.
+- **Voice library**: search and browse voices by category. Pin your favorites to the home screen, jump to a random voice, or give any voice its own key.
+- **Soundboard**: add audio files, video files (the sound is kept), YouTube clips, recordings of your mic, or 16 free built-in sounds. Trim each one, sort them into categories, and choose how each plays (start over, play on top, press again to stop, loop, or only you hear it). Loud and quiet sounds are evened out automatically.
+- **Backgrounds**: rain, thunderstorm, wind, ocean, radio static, café chatter, spaceship, campfire or underwater ambience under your voice.
+- **Mic controls**: mute button, "hold a key for the voice effect" (push-to-change), and "Test my voice" to hear yourself back.
+- **Music**: mix Spotify or any other music into your mic, and have it lower automatically while you talk.
 - **Works in any game you play**, plus Discord (app or website), OBS, Zoom, Meet, Teams and anything else that uses a mic.
 - **Works in Firefox, Chrome, Edge and Brave** on Linux, Windows and macOS.
 - **Lightweight**: plain JavaScript with no frameworks or dependencies. Light and dark themes follow your system.
@@ -92,7 +95,24 @@ The voice changer opens with a setup guide the first time.
 
 ## Using it
 
+### Voices
+- Your **home screen** shows your pinned voices. Open the **Voice library** to search and browse every voice by category, and click the pin to add or remove it from your home screen. Voices you make are pinned automatically.
+- **Random** switches to a random voice (also Shift+R).
+- Give any voice its own key in **Settings → Shortcuts → Voice keys**.
+
+### Mic, test and backgrounds
+- **Mute mic** silences your voice while sounds, music and the background keep playing (also Shift+M, or the toolbar popup).
+- **Test my voice** records 4 seconds of your changed voice and plays it back to you, so you can hear it without headphones.
+- **Hold for voice effect** (Settings → Shortcuts): when set, the effect is only on while you hold that key.
+- **Background** plays an ambience quietly under your voice (everyone hears it), with its own volume.
+- **Lower music while I talk** turns the music down whenever you speak.
+
 ### Soundboard
+- **Free sounds:** 16 classic sounds made for this app (air horn, ba-dum-tss, sad trombone, buzzer, drum roll, applause, crickets…). Preview and add any or all.
+- **Record:** record your mic (with or without the voice effect), then trim it.
+- **Per-sound options** (hover → Edit): category, what happens when you press it while it's playing (start over, play another copy on top, or stop it), loop, and who hears it (everyone, or only you).
+- **Categories and search** appear above the soundboard once you have a few sounds.
+- **Even out sound volumes** (Settings → Audio, on by default) plays every sound at about the same loudness.
 - **Add sounds:** drag audio files (mp3, wav, ogg, m4a, flac…) or video files (mp4, webm…) onto the page, or click **Add sounds**.
 - **Trim:** every new sound opens in a trim window. Drag the handles on the waveform (or type start and end times) to keep just the part you want, and press **Play** to check it. Clips can be up to 60 seconds.
 - **From YouTube** (extension): click **From YouTube**, or just paste a YouTube link anywhere on the page. The video opens with a **Record** bar. Play to where your clip starts, press **Record**, then press **Stop** at the end. The clip comes back to the trim window, named after the video. It records the sound as it plays, so a 10-second clip takes 10 seconds.
@@ -114,14 +134,16 @@ Turn on **Hear sounds & music** to hear it yourself. If the music sounds choppy 
 - **Export my voices** saves all your custom voices as a file you can back up or share.
 
 ### Keyboard shortcuts
-See and change every shortcut in **Settings → Shortcuts** (the gear at the top). In the voice changer tab: Shift+V voice effect on/off, Shift+N / Shift+P next/previous voice, Esc stop sounds, plus any keys you give your sounds.
+See and change every shortcut in **Settings → Shortcuts** (the gear at the top). In the voice changer tab: Shift+V voice effect on/off, Shift+N / Shift+P next/previous voice, Shift+R random voice, Shift+M mute, Esc stop sounds, plus any keys you give your voices and sounds.
 
 Browser-wide shortcuts (extension, work in any tab):
 | Shortcut | Action |
 |---|---|
 | Alt+Shift+V | Turn the voice effect on/off |
 | Alt+Shift+N | Next voice |
+| Alt+Shift+M | Mute / unmute your voice |
 | Alt+Shift+S | Stop all sounds |
+| (choose your own) | Random voice |
 | (choose your own) | Play soundboard sound 1–8 |
 
 Change them in **Settings → Shortcuts** (Firefox), or at `chrome://extensions/shortcuts` (Chrome, Edge, Brave).

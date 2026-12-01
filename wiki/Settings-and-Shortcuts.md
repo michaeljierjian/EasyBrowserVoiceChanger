@@ -12,8 +12,13 @@ Click a shortcut, then press the keys you want. Combos like Shift+V or Ctrl+1 wo
 | Voice effect on/off | Shift+V |
 | Next voice | Shift+N |
 | Previous voice | Shift+P |
+| Random voice | Shift+R |
+| Mute / unmute mic | Shift+M |
 | Stop all sounds | Esc |
 | Start / Stop the voice changer | not set |
+| Hold for voice effect (push-to-change) | not set |
+
+**Voice keys:** give any of your pinned voices its own key.
 
 **Soundboard keys:** every sound is listed, and you can give each one a key here (or in the sound's **Edit** window).
 
@@ -26,6 +31,7 @@ Click a shortcut, then press the keys you want. Combos like Shift+V or Ctrl+1 wo
 - **Echo cancellation**: stops your speakers from being picked up by your mic.
 - **Auto volume**: evens out how loud you are.
 - **Website mode** (extension): change your voice automatically on websites.
+- **Even out sound volumes**: plays every soundboard sound at about the same loudness.
 
 ## Backup
 Your voices, sounds and settings are saved in your browser only.
