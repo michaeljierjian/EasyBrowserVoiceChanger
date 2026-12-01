@@ -804,13 +804,13 @@
 
   /** Add files one at a time; files dropped while the trimmer is open wait their turn. */
   let addQueue = Promise.resolve();
-  function addSoundFiles(fileList) {
+  function addSoundFiles(fileList, opts = {}) {
     const files = [...fileList];
-    addQueue = addQueue.then(() => addSoundFilesNow(files)).catch((err) => toast(errText(err)));
+    addQueue = addQueue.then(() => addSoundFilesNow(files, opts)).catch((err) => toast(errText(err)));
     return addQueue;
   }
 
-  async function addSoundFilesNow(fileList) {
+  async function addSoundFilesNow(fileList, opts = {}) {
     const files = [...fileList].filter((f) => {
       if (isAudioFile(f) || isVideoFile(f)) return true;
       toast(`“${f.name}” isn't an audio or video file.`);
@@ -834,8 +834,8 @@
         continue;
       }
       const result = await openTrimmer({
-        title: video ? 'Add sound from video' : 'Add sound',
-        name: cleanName(f.name),
+        title: opts.title || (video ? 'Add sound from video' : 'Add sound'),
+        name: opts.name || cleanName(f.name),
         buffer,
         keepable: !video && f.size <= MAX_SOUND_MB * 1024 * 1024,
         queue: files.length > 1 ? `${i + 1} of ${files.length}` : '',
@@ -846,10 +846,61 @@
         : { mime: 'audio/wav', data: E.bufferToBase64(encodeWav(buffer, result.start, result.end)) };
       const id = E.uid('s');
       await E.store.set({ [`sound:${id}`]: data });
-      await appendSound({ id, name: result.name || cleanName(f.name), volume: 1, key: '' });
+      await appendSound({ id, name: result.name || opts.name || cleanName(f.name), volume: 1, key: '' });
       added++;
     }
     if (added) toast(`Added ${added} sound${added > 1 ? 's' : ''}.`);
+  }
+
+  /* ---------- from YouTube (extension only) ---------- */
+
+  /** Video id (+ start time) from any common YouTube link, or null. */
+  function parseYouTube(text) {
+    let u;
+    try {
+      u = new URL(String(text).trim());
+    } catch (_) {
+      return null;
+    }
+    const hostOk = /(^|\.)youtube\.com$|^youtu\.be$|(^|\.)youtube-nocookie\.com$/i.test(u.hostname);
+    if (!hostOk) return null;
+    let id = null;
+    if (/^youtu\.be$/i.test(u.hostname)) id = u.pathname.slice(1).split('/')[0];
+    else if (u.searchParams.get('v')) id = u.searchParams.get('v');
+    else {
+      const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]+)/);
+      if (m) id = m[1];
+    }
+    if (!id || !/^[\w-]{6,20}$/.test(id)) return null;
+    const t = parseInt(u.searchParams.get('t') || u.searchParams.get('start') || '', 10);
+    return { id, start: Number.isFinite(t) && t > 0 ? t : 0 };
+  }
+
+  function openYouTubeDialog(prefill = '') {
+    $('ytUrl').value = prefill;
+    $('ytNote').hidden = E.store.isExtension;
+    $('ytOpenBtn').disabled = !E.store.isExtension;
+    $('ytDlg').showModal();
+    $('ytUrl').focus();
+  }
+
+  async function openYouTube(text) {
+    const yt = parseYouTube(text);
+    if (!yt) return toast("That doesn't look like a YouTube link.");
+    if (!E.store.isExtension) return openYouTubeDialog(text);
+    await E.store.set({ ytRequest: { videoId: yt.id, at: Date.now() } });
+    await E.ext.tabs.create({ url: `https://www.youtube.com/watch?v=${encodeURIComponent(yt.id)}${yt.start ? `&t=${yt.start}s` : ''}` });
+  }
+
+  /** A clip recorded on YouTube arrived: open it in the trim window. */
+  let lastClip = 0;
+  async function takeYouTubeClip(clip) {
+    if (!clip || !clip.data || clip.n === lastClip) return;
+    lastClip = clip.n;
+    await E.store.remove('ytClip');
+    const type = (clip.mime || 'audio/webm').split(';')[0];
+    const file = new File([E.base64ToBuffer(clip.data)], `youtube.${type.includes('ogg') ? 'ogg' : 'webm'}`, { type });
+    addSoundFiles([file], { title: 'Add sound from YouTube', name: clip.name || 'YouTube clip' });
   }
 
   /** Re-trim a sound that's already on the soundboard. */
@@ -1097,6 +1148,7 @@
       renderPads();
     }
     if (changes.cmd && changes.cmd.newValue) handleCommand(changes.cmd.newValue);
+    if (changes.ytClip && changes.ytClip.newValue) takeYouTubeClip(changes.ytClip.newValue);
   }
 
   function bind() {
@@ -1162,6 +1214,24 @@
 
     // soundboard
     $('addSoundBtn').addEventListener('click', () => $('soundFile').click());
+    $('ytBtn').addEventListener('click', () => openYouTubeDialog());
+    $('ytForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('ytUrl').value;
+      if (!parseYouTube(text)) return toast("That doesn't look like a YouTube link.");
+      $('ytDlg').close();
+      openYouTube(text);
+    });
+    // Paste a YouTube link anywhere on the page.
+    document.addEventListener('paste', (e) => {
+      if (document.querySelector('dialog[open]')) return;
+      if (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')) return;
+      const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
+      if (!parseYouTube(text)) return;
+      e.preventDefault();
+      toast('Opening YouTube…');
+      openYouTube(text);
+    });
     $('soundFile').addEventListener('change', (e) => {
       addSoundFiles(e.target.files);
       e.target.value = '';
@@ -1218,12 +1288,18 @@
       depth++;
       document.body.classList.add('dragging');
     });
-    window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    window.addEventListener('dragover', (e) => { if (hasFiles(e) || (e.dataTransfer && [...e.dataTransfer.types].includes('text/uri-list'))) e.preventDefault(); });
     window.addEventListener('dragleave', () => {
       depth = Math.max(0, depth - 1);
       if (!depth) document.body.classList.remove('dragging');
     });
     window.addEventListener('drop', (e) => {
+      const link = e.dataTransfer && (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'));
+      if (!hasFiles(e) && link && parseYouTube(link.split('\n')[0])) {
+        e.preventDefault();
+        openYouTube(link.split('\n')[0]);
+        return;
+      }
       if (!hasFiles(e)) return;
       e.preventDefault();
       depth = 0;
@@ -1272,10 +1348,11 @@
     await refreshDevices();
     E.store.onChanged(onStoreChange);
     if (location.hash === '#setup') openSetup();
+    if (E.store.isExtension) E.store.get('ytClip').then((r) => takeYouTubeClip(r.ytClip));
   }
 
   // Exposed for automated tests only.
-  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile };
+  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube };
 
   init();
 })();

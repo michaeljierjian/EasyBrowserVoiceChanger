@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ebvc-studio" content="1">
-  <meta name="ebvc-version" content="1.1.2">
+  <meta name="ebvc-version" content="1.2.0">
   <title>Voice Changer Studio</title>
-  <link rel="icon" href="../icons/icon-32.png?v=1.1.2">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.1.2">
-  <link rel="stylesheet" href="studio.css?v=1.1.2">
+  <link rel="icon" href="../icons/icon-32.png?v=1.2.0">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.2.0">
+  <link rel="stylesheet" href="studio.css?v=1.2.0">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="../icons/icon-32.png?v=1.1.2" alt="" width="22" height="22">
+      <img src="../icons/icon-32.png?v=1.2.0" alt="" width="22" height="22">
       <span>Voice Changer</span>
     </div>
     <div class="topbar-right">
@@ -38,11 +38,12 @@
         <h2>Soundboard</h2>
         <div class="actions">
           <button class="btn ghost sm" id="stopAllBtn">Stop all</button>
+          <button class="btn sm" id="ytBtn">From YouTube</button>
           <button class="btn sm" id="addSoundBtn">Add sounds</button>
         </div>
       </div>
       <div class="pad-grid" id="pads"></div>
-      <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them. You can trim each one before it's saved. Use Edit to rename, trim or set a key, and Remove to delete a sound. Press a sound's key to play it while this tab is focused.</p>
+      <p class="hint pad-hint">Drop audio or video files anywhere on this page to add them, or paste a YouTube link. You can trim each one before it's saved. Use Edit to rename, trim or set a key, and Remove to delete a sound. Press a sound's key to play it while this tab is focused.</p>
       <input type="file" id="soundFile" accept="audio/*,video/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus,.mp4,.m4v,.mov,.mkv" multiple hidden>
     </section>
 
@@ -216,6 +217,34 @@
     </form>
   </dialog>
 
+  <!-- From YouTube -->
+  <dialog id="ytDlg">
+    <form method="dialog" id="ytForm">
+      <div class="dlg-head">
+        <h2>Add a sound from YouTube</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="dlg-body">
+        <div class="field">
+          <label for="ytUrl">YouTube link</label>
+          <input type="text" id="ytUrl" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+        </div>
+        <ol class="steps">
+          <li>The video opens in a new tab with a <b>Record</b> bar at the bottom.</li>
+          <li>Play to where your clip starts and press <b>Record</b>.</li>
+          <li>Press <b>Stop</b> at the end (up to 60 seconds). The clip comes back here so you can trim it.</li>
+        </ol>
+        <p class="hint">Tip: you can also just paste a YouTube link anywhere on this page.</p>
+        <p class="hint warn" id="ytNote" hidden>This needs the browser extension, since a website can't record another site's sound. Install it from the README, then open the Studio from the extension's toolbar button.</p>
+      </div>
+      <div class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn sm" data-close>Cancel</button>
+        <button type="submit" class="btn primary sm" id="ytOpenBtn">Open video</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Setup guide -->
   <dialog id="setupDlg" class="wide">
     <div class="dlg-head">
@@ -298,10 +327,10 @@ bash setup-linux.sh install</pre></div>
   <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="update.js?v=1.1.2"></script>
-  <script src="../shared/presets.js?v=1.1.2"></script>
-  <script src="../shared/store.js?v=1.1.2"></script>
-  <script src="../shared/engine.js?v=1.1.2"></script>
-  <script src="studio.js?v=1.1.2"></script>
+  <script src="update.js?v=1.2.0"></script>
+  <script src="../shared/presets.js?v=1.2.0"></script>
+  <script src="../shared/store.js?v=1.2.0"></script>
+  <script src="../shared/engine.js?v=1.2.0"></script>
+  <script src="studio.js?v=1.2.0"></script>
 </body>
 </html>

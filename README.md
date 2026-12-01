@@ -10,7 +10,7 @@ The link works in any browser. To use your changed voice in Discord or other app
 
 - **21 built-in voices**: Deep, Demon, Chipmunk, Robot, Alien, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
 - **Make your own voices** with sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb) and **share them** with friends as a short code or a file.
-- **Soundboard**: drag and drop audio **or video** files (a video is converted to audio). Crop each one to just the part you want, rename or remove sounds any time, and play them with a click or a key.
+- **Soundboard**: drag and drop audio **or video** files (a video is converted to audio), or **paste a YouTube link**. Crop each one to just the part you want, rename or remove sounds any time, and play them with a click or a key.
 - **Music**: mix Spotify (or anything else) into your mic.
 - **Works on any website** (Discord, Meet, Zoom, Teams…) with no setup, and **in any app** (Discord desktop, OBS, games…) through a free virtual mic.
 - Works in **Firefox, Chrome, Edge and Brave**. Light and dark themes follow your system.
@@ -73,6 +73,7 @@ Turn on **Hear sounds & music** to hear it yourself. If music sounds choppy on t
 ### Soundboard
 - **Add:** drop audio files (mp3, wav, ogg, m4a, flac…) or video files (mp4, webm…) anywhere on the Studio page, or click **Add sounds**. Video files are converted to audio.
 - **Crop:** each file opens in a trim window first. Drag the two handles on the waveform (or type start and end times) to keep just the part you want, then press **Play** to check it. Saved clips can be up to 60 seconds.
+- **From YouTube (extension):** click **From YouTube**, or just paste a YouTube link anywhere on the Studio page. The video opens with a **Record** bar at the bottom: play to where your clip starts, press **Record**, press **Stop** at the end (up to 60 s), and the clip comes back to the Studio's trim window, named after the video. It records the sound as it plays, so a 10-second clip takes 10 seconds, and nothing is downloaded from YouTube. This needs the extension, because a plain website isn't allowed to record another site's sound. If an ad is playing, wait for it to finish first.
 - **Rename, trim again or remove:** click **⋯** on a sound, or right-click it. That's also where you set its volume and give it a key.
 - Press its key while the Studio tab is focused to play it.
 - Sounds 1–8 can also have browser-wide shortcuts. Set them in `about:addons` → ⚙ → **Manage Extension Shortcuts** (Firefox), or `chrome://extensions/shortcuts`.

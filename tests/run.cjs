@@ -358,6 +358,22 @@ async function studioTests(browser, base, wav) {
   check('share code imports as a new voice', (await page.locator('.voice').count()) === 23);
   await page.evaluate((c) => window.EBVC.studio.importVoices(`junk ${c.slice(0, 10)}`), code);
   check('bad share codes are rejected gracefully', (await page.locator('.voice').count()) === 23);
+  const parsed = await page.evaluate(() => [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42',
+    'https://youtu.be/dQw4w9WgXcQ?si=abc',
+    'https://youtube.com/shorts/abcDEF12345',
+    'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x',
+    'https://example.com/watch?v=dQw4w9WgXcQ',
+    'not a link',
+  ].map((u) => window.EBVC.studio.parseYouTube(u)));
+  check('YouTube links are recognised (watch, youtu.be, shorts, mobile, music)',
+    parsed[0].id === 'dQw4w9WgXcQ' && parsed[0].start === 42 && parsed[1].id === 'dQw4w9WgXcQ' && parsed[2].id === 'abcDEF12345'
+    && parsed[3].id === 'dQw4w9WgXcQ' && parsed[4].id === 'dQw4w9WgXcQ' && parsed[5] === null && parsed[6] === null);
+  await page.click('#ytBtn');
+  check('without the extension, From YouTube explains it needs the extension',
+    (await page.isVisible('#ytNote')) && (await page.isDisabled('#ytOpenBtn')));
+  await page.keyboard.press('Escape');
   check('built-in voices have no Remove button', (await page.locator('.voice:has(.name:text-is("Robot")) .remove').count()) === 0);
   page.once('dialog', (d) => d.accept());
   await page.click('.voice:has(.name:text-is("Shared Bot")) .remove');
@@ -387,7 +403,7 @@ async function updateTests(browser, base) {
   const manifestVersion = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8')).version;
   const html = fs.readFileSync(path.join(EXT, 'studio/studio.html'), 'utf8');
   const meta = (html.match(/name="ebvc-version" content="([^"]+)"/) || [])[1];
-  const tags = [...html.matchAll(/\?v=([^"]+)"/g)].map((m) => m[1]);
+  const tags = [...html.matchAll(/(?:src|href)="[^"]+\?v=([^"]+)"/g)].map((m) => m[1]);
   check('page version tag matches the extension version', meta === manifestVersion, `${meta} vs ${manifestVersion}`);
   check('every Studio file link carries the current version', tags.length >= 8 && tags.every((t) => t === manifestVersion), `${tags.length} links`);
 
@@ -422,6 +438,17 @@ async function extensionTests(base, wav) {
     headless: false,
     viewport: { width: 1200, height: 860 },
     args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, ...MEDIA_ARGS],
+  });
+  let fakeVideo = null; // filled in below with a recorded WebM
+  await ctx.route('https://www.youtube.com/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/clip.webm') return route.fulfill({ contentType: 'video/webm', body: fakeVideo });
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><title>Funny Cat Video - YouTube</title><link rel="icon" href="data:,">
+        <h1 class="ytd-watch-metadata">Funny Cat Video</h1>
+        <div id="movie_player" class="html5-video-player"><video class="html5-main-video" src="/clip.webm" loop muted autoplay playsinline></video></div>`,
+    });
   });
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent('serviceworker', { timeout: 10000 });
@@ -471,6 +498,73 @@ async function extensionTests(base, wav) {
   await popup.click('#stopBtn');
   await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.playing.size === 0, null, { timeout: 4000 });
   check('Stop in the popup stops it in the call', true);
+
+  console.log('\nFrom YouTube (extension)');
+  fakeVideo = Buffer.from(await studio.evaluate(async () => {
+    const ac = new AudioContext();
+    const osc = ac.createOscillator();
+    osc.frequency.value = 440;
+    const dest = ac.createMediaStreamDestination();
+    osc.connect(dest);
+    osc.start();
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext('2d');
+    const iv = setInterval(() => { g.fillStyle = `hsl(${Math.random() * 360} 60% 50%)`; g.fillRect(0, 0, 64, 64); }, 50);
+    const rec = new MediaRecorder(new MediaStream([...canvas.captureStream(15).getVideoTracks(), ...dest.stream.getAudioTracks()]), { mimeType: 'video/webm;codecs=vp8,opus' });
+    const chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    const done = new Promise((r) => { rec.onstop = r; });
+    rec.start();
+    await new Promise((r) => setTimeout(r, 3000));
+    rec.stop();
+    await done;
+    clearInterval(iv);
+    ac.close();
+    return window.EBVC.bufferToBase64(await new Blob(chunks).arrayBuffer());
+  }), 'base64');
+
+  const padsBefore = await studio.locator('.pad[data-id]').count();
+  await studio.click('#ytBtn');
+  check('From YouTube is available in the extension', !(await studio.isVisible('#ytNote')) && !(await studio.isDisabled('#ytOpenBtn')));
+  await studio.fill('#ytUrl', 'https://youtu.be/abcdefghijk');
+  const [yt] = await Promise.all([ctx.waitForEvent('page'), studio.click('#ytOpenBtn')]);
+  watchErrors(yt, 'youtube page', errors);
+  await yt.waitForSelector('#ebvc-yt-bar', { timeout: 8000 });
+  check('pasting a link opens the video on YouTube', yt.url().startsWith('https://www.youtube.com/watch?v=abcdefghijk'), yt.url());
+  check('the Record bar appears on that video', true);
+  await yt.evaluate(() => { const v = document.querySelector('video'); v.muted = false; return v.play(); });
+  await yt.click('#ebvc-yt-bar >> button.rec');
+  await sleep(1600);
+  if (SHOTS) {
+    const bb = await yt.locator('#ebvc-yt-bar').boundingBox();
+    await yt.screenshot({ path: path.join(SHOTS, 'yt-bar.png'), clip: { x: bb.x - 20, y: bb.y - 20, width: bb.width + 40, height: bb.height + 40 } });
+  }
+  check('Record shows a running timer', /^0:0[1-2] \/ 1:00$/.test(await yt.locator('#ebvc-yt-bar >> .time').textContent()));
+  await yt.click('#ebvc-yt-bar >> button.rec');
+  await studio.waitForSelector('#trimDlg[open]', { timeout: 8000 });
+  check('Stop sends the clip to the Studio\'s trim window', (await studio.textContent('#trimTitle')) === 'Add sound from YouTube');
+  check('the clip is named after the video', (await studio.inputValue('#trimName')) === 'Funny Cat Video');
+  await studio.click('#trimSaveBtn');
+  await studio.waitForFunction((n) => document.querySelectorAll('.pad[data-id]').length === n + 1, padsBefore);
+  const ytSound = await studio.evaluate(async () => {
+    const E = window.EBVC;
+    const { sounds } = await E.loadState();
+    const s = sounds[sounds.length - 1];
+    const buf = await E.studio.decodeFile(await E.loadSoundData(s.id));
+    const d = buf.getChannelData(0);
+    let sum = 0;
+    for (let k = 0; k < d.length; k++) sum += d[k] * d[k];
+    return { name: s.name, duration: buf.duration, rms: Math.sqrt(sum / d.length), left: (await E.store.get('ytClip')).ytClip };
+  });
+  check('the recorded YouTube sound is on the soundboard with real audio',
+    ytSound.name === 'Funny Cat Video' && ytSound.duration > 1 && ytSound.rms > 0.05 && !ytSound.left,
+    `${ytSound.duration.toFixed(2)}s, rms ${ytSound.rms.toFixed(2)}`);
+  await yt.goto('https://www.youtube.com/watch?v=zzzzzzzzzzz');
+  await sleep(1500);
+  check('the Record bar does not appear on other videos', !(await yt.locator('#ebvc-yt-bar').count()));
+  await yt.close();
 
   if (SHOTS) {
     await popup.setViewportSize({ width: 340, height: 520 });

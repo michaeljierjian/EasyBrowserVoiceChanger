@@ -31,6 +31,18 @@
     if (sound) E.sendCommand({ type: 'play', id: sound.id });
   });
 
+  // A YouTube clip was recorded: bring the Studio forward (or open it) so it can be trimmed.
+  api.runtime.onMessage.addListener((msg) => {
+    if (!msg || msg.type !== 'yt-clip-ready') return;
+    (async () => {
+      try {
+        const r = await api.runtime.sendMessage({ type: 'focus-studio' });
+        if (r && r.ok) return;
+      } catch (_) { /* no Studio tab open */ }
+      api.tabs.create({ url: api.runtime.getURL('studio/studio.html') });
+    })();
+  });
+
   E.store.onChanged((changes) => {
     if (changes.settings) updateBadge();
   });

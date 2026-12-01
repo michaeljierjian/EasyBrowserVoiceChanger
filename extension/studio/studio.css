@@ -87,3 +87,7 @@ body.dragging .drop-overlay { display: grid; }
   padding: 8px 8px 8px 14px; border: 1px solid var(--border); border-radius: 12px;
   background: var(--surface); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15); font-size: 13px;
 }
+
+/* From YouTube */
+.steps { margin: 4px 0 12px; padding-left: 20px; font-size: 13px; }
+.steps li { margin: 5px 0; }
