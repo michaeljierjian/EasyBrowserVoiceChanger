@@ -140,17 +140,19 @@ input[type="range"]::-moz-range-thumb {
   display: block; width: 100%; padding: 11px 12px; text-align: left; border: 0; border-radius: 12px;
   background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
-.voice .name { display: block; font-weight: 600; font-size: 13.5px; padding-right: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice .name { display: block; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice .desc { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.voice .voice-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; }
+.voice .voice-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.12s; }
+.voice:hover .voice-tools, .voice:focus-within .voice-tools { opacity: 1; }
 .voice .voice-tools .icon-btn { width: 28px; height: 26px; color: var(--muted); }
 .voice .voice-tools .icon-btn:hover { color: var(--text); background: var(--surface-2); }
 .voice .voice-tools .remove:hover { color: var(--danger); }
-.voice:has(.remove) .name { padding-right: 58px; }
+.voice:hover .name, .voice:focus-within .name { padding-right: 30px; }
+.voice:has(.remove):hover .name, .voice:has(.remove):focus-within .name { padding-right: 58px; }
 
 /* ---------- soundboard pads ---------- */
 .pad {
-  position: relative; display: flex; flex-direction: column; min-height: 104px;
+  position: relative; display: flex; flex-direction: column; min-height: 84px;
   border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden;
   transition: border-color 0.12s;
 }
@@ -171,7 +173,14 @@ input[type="range"]::-moz-range-thumb {
   position: absolute; top: 6px; left: 7px; min-width: 18px; padding: 0 4px; border-radius: 5px; pointer-events: none;
   background: var(--surface-2); color: var(--muted); font: 600 10.5px/18px var(--mono); text-transform: uppercase; text-align: center;
 }
-.pad-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
+.pad-actions {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: grid; grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border); background: var(--surface);
+  opacity: 0; transform: translateY(4px); transition: opacity 0.12s, transform 0.12s;
+}
+.pad:hover .pad-actions, .pad:focus-within .pad-actions { opacity: 1; transform: none; }
+.pad .hit { transition: transform 0.06s, padding 0.12s; }
+.pad:hover .hit, .pad:focus-within .hit { padding-top: 8px; padding-bottom: 42px; } /* name slides up above the bar */
 .pad .act {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 6px;
   border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
@@ -181,7 +190,7 @@ input[type="range"]::-moz-range-thumb {
 .pad .act:hover { background: var(--surface-2); }
 .pad .act.remove { color: var(--danger); }
 .pad .act.remove:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
-.pad.add { min-height: 104px; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--muted); }
+.pad.add { min-height: 84px; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--muted); }
 .pad.add:hover { color: var(--text); border-color: var(--accent); }
 
 /* ---------- meters ---------- */
@@ -230,3 +239,12 @@ dialog::backdrop { background: rgba(10, 10, 14, 0.45); backdrop-filter: blur(2px
 
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+
+/* Touchscreens have no hover: keep the edit/remove controls visible there. */
+@media (hover: none) {
+  .voice .voice-tools, .pad .pad-actions { opacity: 1; transform: none; }
+  .voice .name { padding-right: 30px; }
+  .voice:has(.remove) .name { padding-right: 58px; }
+  .pad { min-height: 104px; }
+  .pad .hit { padding-bottom: 42px; }
+}

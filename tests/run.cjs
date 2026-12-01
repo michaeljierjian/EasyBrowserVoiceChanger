@@ -301,9 +301,24 @@ async function studioTests(browser, base, wav) {
   const cropPad = page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: 'Cropped' }) });
   const editBtn = cropPad.locator('.act.edit');
   const removeBtn = cropPad.locator('.act.remove');
-  check('each sound has clearly visible Edit and Remove buttons',
-    (await editBtn.isVisible()) && (await removeBtn.isVisible()) && (await editBtn.textContent()) === 'Edit' && (await removeBtn.textContent()) === 'Remove'
-    && Number(await editBtn.evaluate((b) => getComputedStyle(b).opacity)) === 1 && (await editBtn.boundingBox()).height >= 30);
+  const actionsOpacity = () => cropPad.locator('.pad-actions').evaluate((b) => Number(getComputedStyle(b).opacity));
+  await page.mouse.move(5, 5);
+  await sleep(250);
+  const hidden = await actionsOpacity();
+  await cropPad.hover();
+  await sleep(250);
+  const shown = await actionsOpacity();
+  check('Edit/Remove stay hidden until you hover a sound', hidden === 0 && shown === 1, `opacity ${hidden} → ${shown}`);
+  check('…and are labeled and easy to press when shown',
+    (await editBtn.textContent()) === 'Edit' && (await removeBtn.textContent()) === 'Remove' && (await editBtn.boundingBox()).height >= 30);
+  const voiceTools = page.locator('.voice:has(.name:text-is("Deep")) .voice-tools');
+  await page.mouse.move(5, 5);
+  await sleep(250);
+  const vHidden = await voiceTools.evaluate((b) => Number(getComputedStyle(b).opacity));
+  await page.hover('.voice:has(.name:text-is("Deep"))');
+  await sleep(250);
+  const vShown = await voiceTools.evaluate((b) => Number(getComputedStyle(b).opacity));
+  check('voice edit button only shows on hover', vHidden === 0 && vShown === 1, `opacity ${vHidden} → ${vShown}`);
   await cropPad.click({ button: 'right' });
   await page.waitForSelector('#soundDlg[open]');
   check('right-clicking a sound opens rename/remove', (await page.inputValue('#soundName')) === 'Cropped');
