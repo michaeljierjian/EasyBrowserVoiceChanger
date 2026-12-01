@@ -29,6 +29,7 @@
   const live = { running: false, starting: false, ctx: null, engine: null, mic: null, music: null, musicKey: '', out: null, raf: 0 };
   let editing = null; // { draft, id } while the voice editor is open
   let editingSoundId = null;
+  let editingSoundKey = '';
   let preview = null; // { ctx, sources: Set }
   let musicToken = 0;
 
@@ -149,7 +150,7 @@
       const pad = el('div', { class: 'pad', 'data-id': s.id });
       const hit = el('button', { class: 'hit', type: 'button', title: `Play ${s.name}`, onclick: () => playSound(s.id) }, s.name);
       pad.append(hit);
-      if (s.key) pad.append(el('span', { class: 'key' }, s.key));
+      if (s.key) pad.append(el('span', { class: 'key' }, comboText(normCombo(s.key))));
       pad.append(el('div', { class: 'pad-actions' },
         el('button', {
           class: 'act edit', type: 'button', icon: ICON.edit, title: 'Rename, volume, key or trim', 'aria-label': `Edit ${s.name}`,
@@ -943,24 +944,23 @@
     $('soundName').value = s.name;
     $('soundVol').value = s.volume ?? 1;
     showValue($('soundVol'));
-    $('soundKey').value = s.key || '';
+    editingSoundKey = normCombo(s.key);
+    $('soundKeyField').textContent = '';
+    $('soundKeyField').append(keyRecorder({ value: editingSoundKey, onChange: (c) => { editingSoundKey = c; } }));
     const index = sounds.indexOf(s);
-    $('soundSlot').textContent = index < 8
-      ? `This is sound ${index + 1}. You can give it a browser-wide shortcut in your browser's extension shortcut settings (“Play soundboard sound ${index + 1}”).`
+    $('soundSlot').textContent = index < 8 && E.store.isExtension
+      ? `This is sound ${index + 1}, so it can also have a browser-wide shortcut. See Settings → Shortcuts.`
       : '';
     $('soundDlg').showModal();
   }
 
   async function saveSound() {
     const id = editingSoundId;
-    const key = $('soundKey').value.toLowerCase();
-    const list = sounds.map((s) => {
-      if (s.id === id) {
-        return { ...s, name: $('soundName').value.trim().slice(0, 40) || s.name, volume: Number($('soundVol').value), key };
-      }
-      return key && s.key === key ? { ...s, key: '' } : s; // a key belongs to one sound
-    });
-    await E.store.set({ sounds: list });
+    const s = sounds.find((x) => x.id === id);
+    if (!s) return;
+    const patch = { name: $('soundName').value.trim().slice(0, 40) || s.name, volume: Number($('soundVol').value) };
+    await E.store.set({ sounds: sounds.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+    if (editingSoundKey !== normCombo(s.key)) await setBinding({ type: 'sound', id }, editingSoundKey);
   }
 
   async function removeSound(id) {
@@ -1124,6 +1124,311 @@
     $('setupDlg').showModal();
   }
 
+  /* ================= keyboard shortcuts & settings ================= */
+
+  let recordingKeys = false; // a "press keys" box is listening
+  const KEY_NAMES = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Esc: 'Escape' };
+  const KEY_LABELS = { Escape: 'Esc', Up: '↑', Down: '↓', Left: '←', Right: '→', Meta: '⌘', Space: 'Space' };
+  const MODIFIERS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph', 'CapsLock', 'OS', 'Fn']);
+
+  /** "Shift+V", "Ctrl+Alt+1", "Escape"… from a key press (layout-independent letters/digits). */
+  function comboFromEvent(e) {
+    if (MODIFIERS.has(e.key)) return '';
+    let key;
+    if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+    else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
+    else if (/^Numpad\d$/.test(e.code)) key = `Num${e.code.slice(6)}`;
+    else if (KEY_NAMES[e.key]) key = KEY_NAMES[e.key];
+    else if (e.key && e.key.length === 1) key = e.key.toUpperCase();
+    else key = e.key || '';
+    if (!key || key === 'Unidentified' || key === 'Dead') return '';
+    const parts = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey) parts.push('Shift');
+    if (e.metaKey) parts.push('Meta');
+    parts.push(key);
+    return parts.join('+');
+  }
+  /** Old sound keys were single lowercase characters ("h"); shortcuts are "H". */
+  const normCombo = (k) => (!k ? '' : k.length === 1 ? k.toUpperCase() : k);
+  const comboText = (c) => (c ? c.split('+').map((p) => KEY_LABELS[p] || p).join('+') : 'not set');
+
+  const ACTIONS = [
+    { id: 'toggleEffect', label: 'Voice effect on/off', run: () => E.updateSettings({ enabled: !settings.enabled }) },
+    { id: 'nextVoice', label: 'Next voice', run: () => cycleVoice(1) },
+    { id: 'prevVoice', label: 'Previous voice', run: () => cycleVoice(-1) },
+    { id: 'stopSounds', label: 'Stop all sounds', run: () => stopAll() },
+    { id: 'startStop', label: 'Start / Stop the voice changer', run: () => (live.running ? stop() : start()) },
+  ];
+  const shortcuts = () => ({ ...E.DEFAULT_SETTINGS.shortcuts, ...(settings.shortcuts || {}) });
+
+  function cycleVoice(dir) {
+    const all = E.allVoices(customVoices);
+    const i = all.findIndex((v) => v.id === settings.voiceId);
+    const next = all[(i + dir + all.length) % all.length];
+    E.updateSettings({ voiceId: next.id, enabled: true });
+    toast(`Voice: ${next.name}`);
+  }
+
+  /** A "press keys" box. onChange(combo) gets '' when cleared. */
+  function keyRecorder({ value = '', onChange, validate, readOnly = false, label = 'Shortcut' }) {
+    let current = value;
+    let listening = false;
+    const btn = el('button', { type: 'button', class: 'kbd-rec', 'aria-label': label });
+    const show = () => {
+      btn.textContent = '';
+      btn.classList.toggle('listening', listening);
+      if (listening) return btn.append('Press keys…');
+      if (!current) return btn.append(el('span', { class: 'none' }, 'Not set'));
+      current.split('+').forEach((p, i) => {
+        if (i) btn.append(el('span', { class: 'kbd-plus' }, '+'));
+        btn.append(el('kbd', {}, KEY_LABELS[p] || p));
+      });
+    };
+    const setListening = (on) => {
+      listening = on;
+      recordingKeys = on;
+      show();
+    };
+    if (readOnly) btn.disabled = true;
+    btn.addEventListener('click', () => {
+      if (readOnly) return;
+      btn.focus();
+      setListening(!listening);
+    });
+    btn.addEventListener('blur', () => { if (listening) setListening(false); });
+    btn.addEventListener('keydown', async (e) => {
+      if (!listening) return;
+      if (e.key === 'Tab') return setListening(false);
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return setListening(false);
+      let combo = comboFromEvent(e);
+      if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) combo = '';
+      else if (!combo) return; // only a modifier so far
+      const problem = combo && validate ? validate(combo) : '';
+      if (problem) return toast(problem);
+      const previous = current;
+      current = combo;
+      setListening(false); // stop listening first so the lists can refresh with the new key
+      const ok = await onChange(combo);
+      if (ok === false) {
+        current = previous;
+        show();
+      }
+    });
+    btn.setValue = (v) => { current = v; show(); };
+    show();
+    return btn;
+  }
+
+  /** Give a combo to one action or sound, taking it away from anything else that had it. */
+  async function setBinding(owner, combo) {
+    const sc = shortcuts();
+    let list = sounds;
+    const taken = [];
+    if (combo) {
+      for (const a of ACTIONS) {
+        if (sc[a.id] === combo && !(owner.type === 'action' && owner.id === a.id)) { sc[a.id] = ''; taken.push(a.label); }
+      }
+      list = list.map((x) => {
+        if (normCombo(x.key) === combo && !(owner.type === 'sound' && owner.id === x.id)) { taken.push(`“${x.name}”`); return { ...x, key: '' }; }
+        return x;
+      });
+    }
+    if (owner.type === 'action') sc[owner.id] = combo;
+    else list = list.map((x) => (x.id === owner.id ? { ...x, key: combo } : x));
+    if (list !== sounds) await E.store.set({ sounds: list });
+    await E.updateSettings({ shortcuts: sc });
+    if (taken.length) toast(`${comboText(combo)} was used for ${taken.join(', ')}. It's moved here now.`);
+  }
+
+  function renderTabShortcuts() {
+    const sc = shortcuts();
+    const wrap = $('tabShortcuts');
+    wrap.textContent = '';
+    for (const a of ACTIONS) {
+      const def = E.DEFAULT_SETTINGS.shortcuts[a.id] || '';
+      const controls = el('div', { class: 'controls' },
+        keyRecorder({ value: sc[a.id], label: `Shortcut for ${a.label}`, onChange: (c) => setBinding({ type: 'action', id: a.id }, c) }));
+      if (sc[a.id] !== def) {
+        controls.append(el('button', { type: 'button', class: 'btn ghost sm', title: `Back to ${comboText(def)}`, onclick: () => setBinding({ type: 'action', id: a.id }, def) }, 'Reset'));
+      }
+      wrap.append(el('div', { class: 'set-row', 'data-action': a.id }, el('div', { class: 'set-label' }, a.label), controls));
+    }
+  }
+
+  function renderSoundShortcuts() {
+    const wrap = $('soundShortcuts');
+    wrap.textContent = '';
+    if (!sounds.length) return wrap.append(el('div', { class: 'set-empty' }, 'No sounds yet. Add some to the soundboard first.'));
+    for (const snd of sounds) {
+      wrap.append(el('div', { class: 'set-row', 'data-sound': snd.id }, el('div', { class: 'set-label' }, snd.name),
+        el('div', { class: 'controls' }, keyRecorder({ value: normCombo(snd.key), label: `Key for ${snd.name}`, onChange: (c) => setBinding({ type: 'sound', id: snd.id }, c) }))));
+    }
+  }
+
+  /** Firefox only accepts certain browser-wide shortcuts. */
+  function browserShortcutProblem(combo) {
+    const parts = combo.split('+');
+    const key = parts.pop();
+    if (!parts.includes('Ctrl') && !parts.includes('Alt') && !parts.includes('Meta')) return 'Browser-wide shortcuts need Ctrl or Alt, like Alt+Shift+V.';
+    if (!/^([A-Z0-9]|F([1-9]|1[0-2])|Comma|Period|Home|End|PageUp|PageDown|Space|Insert|Delete|Up|Down|Left|Right|[,.])$/.test(key)) {
+      return 'Use a letter, number, F1–F12, Space or an arrow key.';
+    }
+    return '';
+  }
+  const toFirefoxShortcut = (combo) => combo.split('+').map((p) => ({ Meta: 'Command', ',': 'Comma', '.': 'Period' }[p] || p)).join('+');
+  const fromBrowserShortcut = (sc) => (sc || '').replace(/Command|⌘/g, 'Meta').replace(/MacCtrl/g, 'Ctrl').replace(/Comma/g, ',').replace(/Period/g, '.');
+
+  async function renderBrowserShortcuts() {
+    const api = E.ext;
+    const has = !!(api && api.commands && api.commands.getAll);
+    $('browserShortcutsBox').hidden = !has;
+    $('noExtensionShortcuts').hidden = has;
+    if (!has) return;
+    const canEdit = typeof api.commands.update === 'function'; // Firefox can change them here; Chrome can't
+    const cmds = await api.commands.getAll();
+    const wrap = $('browserShortcuts');
+    wrap.textContent = '';
+    for (const c of cmds) {
+      if (!c.description || c.name.startsWith('_')) continue;
+      const rec = keyRecorder({
+        value: fromBrowserShortcut(c.shortcut),
+        label: `Browser shortcut for ${c.description}`,
+        readOnly: !canEdit,
+        validate: browserShortcutProblem,
+        onChange: async (combo) => {
+          try {
+            await api.commands.update({ name: c.name, shortcut: combo ? toFirefoxShortcut(combo) : '' });
+            return true;
+          } catch (err) {
+            toast(`Couldn't use that shortcut: ${(err && err.message) || err}`);
+            return false;
+          }
+        },
+      });
+      const controls = el('div', { class: 'controls' }, rec);
+      if (canEdit && api.commands.reset) {
+        controls.append(el('button', {
+          type: 'button', class: 'btn ghost sm', title: 'Back to the original shortcut',
+          onclick: async () => { await api.commands.reset(c.name); renderBrowserShortcuts(); },
+        }, 'Reset'));
+      }
+      wrap.append(el('div', { class: 'set-row', 'data-command': c.name }, el('div', { class: 'set-label' }, c.description), controls));
+    }
+    const edge = /Edg\//.test(navigator.userAgent);
+    $('openBrowserShortcutsBtn').hidden = canEdit;
+    $('browserShortcutsNote').hidden = canEdit;
+    $('browserShortcutsNote').textContent = canEdit ? '' : `Your browser only lets you change these on its own shortcuts page (${edge ? 'edge' : 'chrome'}://extensions/shortcuts).`;
+  }
+
+  function showSettingsTab(tab) {
+    for (const b of document.querySelectorAll('#settingsTabs button')) {
+      b.classList.toggle('active', b.dataset.tab === tab);
+      b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    }
+    for (const p of document.querySelectorAll('[data-panel]')) p.classList.toggle('active', p.dataset.panel === tab);
+  }
+
+  function openSettings(tab = 'shortcuts') {
+    renderTabShortcuts();
+    renderSoundShortcuts();
+    renderBrowserShortcuts().catch(() => {});
+    const meta = document.querySelector('meta[name="ebvc-version"]');
+    $('appVersion').textContent = meta ? `Version ${meta.content}` : '';
+    showSettingsTab(tab);
+    if (!$('settingsDlg').open) $('settingsDlg').showModal();
+  }
+
+  /* ---------- backup ---------- */
+
+  async function downloadBackup() {
+    const all = await E.store.get(null);
+    const list = Array.isArray(all.sounds) ? all.sounds : [];
+    const data = {
+      format: 'ebvc-backup',
+      version: 1,
+      created: new Date().toISOString(),
+      settings: all.settings || {},
+      customVoices: Array.isArray(all.customVoices) ? all.customVoices : [],
+      sounds: list.map((x) => ({ ...x, ...(all[`sound:${x.id}`] || {}) })),
+    };
+    const stamp = new Date().toISOString().slice(0, 10);
+    download(`voice-changer-backup-${stamp}.json`, JSON.stringify(data));
+    toast('Backup downloaded.');
+  }
+
+  async function restoreBackup(file) {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (_) {
+      return toast("That file isn't a voice changer backup.");
+    }
+    if (!data || data.format !== 'ebvc-backup' || !Array.isArray(data.sounds)) return toast("That file isn't a voice changer backup.");
+    const n = data.sounds.length;
+    const v = Array.isArray(data.customVoices) ? data.customVoices.length : 0;
+    if (!confirm(`Restore this backup (${v} custom voice${v === 1 ? '' : 's'}, ${n} sound${n === 1 ? '' : 's'})? It replaces your current voices, sounds and settings.`)) return;
+    const sets = {};
+    const index = [];
+    for (const x of data.sounds) {
+      if (!x || typeof x.data !== 'string' || !x.data) continue;
+      const id = typeof x.id === 'string' && /^[\w-]{1,64}$/.test(x.id) ? x.id : E.uid('s');
+      sets[`sound:${id}`] = { mime: String(x.mime || 'audio/wav').slice(0, 64), data: x.data };
+      index.push({ id, name: String(x.name || 'Sound').slice(0, 40), volume: Number.isFinite(Number(x.volume)) ? Math.min(2, Math.max(0, Number(x.volume))) : 1, key: typeof x.key === 'string' ? x.key.slice(0, 32) : '' });
+    }
+    const old = await E.store.get(null);
+    await E.store.remove(Object.keys(old).filter((k) => k.startsWith('sound:') && !sets[k]));
+    await E.store.set({
+      ...sets,
+      sounds: index,
+      customVoices: (Array.isArray(data.customVoices) ? data.customVoices : []).map((x) => E.normalizeVoice(x)),
+      settings: { ...E.DEFAULT_SETTINGS, ...(data.settings && typeof data.settings === 'object' ? data.settings : {}) },
+    });
+    openSettings('backup');
+    toast(`Restored ${v} voice${v === 1 ? '' : 's'} and ${index.length} sound${index.length === 1 ? '' : 's'}.`);
+  }
+
+  async function resetSettings() {
+    if (!confirm('Reset all settings and shortcuts? Your voices and sounds stay.')) return;
+    const keep = { voiceId: settings.voiceId, micDeviceLabel: settings.micDeviceLabel, outputDeviceLabel: settings.outputDeviceLabel };
+    await E.store.set({ settings: { ...E.DEFAULT_SETTINGS, ...keep } });
+    openSettings('backup');
+    toast('Settings reset.');
+  }
+
+  async function deleteEverything() {
+    if (!confirm('Delete ALL your custom voices, sounds and settings from this browser? This can\'t be undone. (Tip: download a backup first.)')) return;
+    const all = await E.store.get(null);
+    await E.store.remove(Object.keys(all));
+    await E.store.set({ settings: { ...E.DEFAULT_SETTINGS } });
+    openSettings('backup');
+    toast('Everything was deleted.');
+  }
+
+  function bindSettings() {
+    $('settingsBtn').addEventListener('click', () => openSettings());
+    $('settingsLink').addEventListener('click', (e) => { e.preventDefault(); openSettings('audio'); });
+    for (const b of document.querySelectorAll('#settingsTabs button')) b.addEventListener('click', () => showSettingsTab(b.dataset.tab));
+    $('settingsDlg').addEventListener('cancel', (e) => { if (recordingKeys) e.preventDefault(); }); // Esc cancels the key box, not the window
+    $('soundDlg').addEventListener('cancel', (e) => { if (recordingKeys) e.preventDefault(); });
+    $('openBrowserShortcutsBtn').addEventListener('click', () => {
+      const url = /Edg\//.test(navigator.userAgent) ? 'edge://extensions/shortcuts' : 'chrome://extensions/shortcuts';
+      E.ext.tabs.create({ url });
+    });
+    $('backupBtn').addEventListener('click', downloadBackup);
+    $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+    $('restoreFile').addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (f) restoreBackup(f);
+    });
+    $('resetSettingsBtn').addEventListener('click', resetSettings);
+    $('deleteAllBtn').addEventListener('click', deleteEverything);
+  }
+
   /* ================= wiring ================= */
 
   function onStoreChange(changes) {
@@ -1148,7 +1453,9 @@
     if (changes.sounds) {
       sounds = changes.sounds.newValue || [];
       renderPads();
+      if ($('settingsDlg').open && !recordingKeys) renderSoundShortcuts();
     }
+    if (changes.settings && $('settingsDlg').open && !recordingKeys) renderTabShortcuts();
     if (changes.cmd && changes.cmd.newValue) handleCommand(changes.cmd.newValue);
     if (changes.ytClip && changes.ytClip.newValue) takeYouTubeClip(changes.ytClip.newValue);
   }
@@ -1245,12 +1552,6 @@
       saveSound();
     });
     $('soundVol').addEventListener('input', (e) => showValue(e.target));
-    $('soundKey').addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' || e.key === 'Enter' || e.key === 'Escape') return;
-      e.preventDefault();
-      if (e.key === 'Backspace' || e.key === 'Delete') e.target.value = '';
-      else if (e.key.length === 1 && e.key !== ' ') e.target.value = e.key.toLowerCase();
-    });
     $('deleteSoundBtn').addEventListener('click', () => removeSound(editingSoundId));
     $('previewSoundBtn').addEventListener('click', () => previewSound(editingSoundId));
     $('trimSoundBtn').addEventListener('click', () => trimExistingSound(editingSoundId));
@@ -1268,18 +1569,27 @@
       }));
     }
 
-    // keyboard shortcuts for sounds (while this tab is focused)
+    // keyboard shortcuts (while this tab is focused) — see Settings → Shortcuts
     document.addEventListener('keydown', (e) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (recordingKeys || e.defaultPrevented || e.repeat) return;
       if (document.querySelector('dialog[open]')) return;
-      if (e.target.closest && e.target.closest('input[type="text"], textarea, select, [contenteditable="true"]')) return;
-      if (e.key === 'Escape') return stopAll();
-      const s = sounds.find((x) => x.key && x.key === e.key.toLowerCase());
+      if (e.target.closest && e.target.closest('input[type="text"], input[type="number"], textarea, select, [contenteditable="true"]')) return;
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      const sc = shortcuts();
+      const action = ACTIONS.find((a) => sc[a.id] === combo);
+      if (action) {
+        e.preventDefault();
+        action.run();
+        return;
+      }
+      const s = sounds.find((x) => normCombo(x.key) === combo);
       if (s) {
         e.preventDefault();
         playSound(s.id);
       }
     });
+    bindSettings();
 
     // drag & drop audio files anywhere
     let depth = 0;
@@ -1341,7 +1651,7 @@
     settings = st.settings;
     customVoices = st.customVoices;
     sounds = st.sounds;
-    if (E.store.isExtension) $('websiteCard').hidden = false;
+    if (E.store.isExtension) $('websiteModeBox').hidden = false;
     bind();
     renderVoices();
     renderPads();
@@ -1354,7 +1664,7 @@
   }
 
   // Exposed for automated tests only.
-  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube };
+  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings };
 
   init();
 })();

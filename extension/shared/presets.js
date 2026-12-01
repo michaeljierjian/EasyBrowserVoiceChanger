@@ -79,6 +79,8 @@
     noiseSuppression: true,
     echoCancellation: true,
     autoGainControl: false,
+    // Keyboard shortcuts while the voice changer tab is focused (sound keys live on each sound).
+    shortcuts: { toggleEffect: 'Shift+V', nextVoice: 'Shift+N', prevVoice: 'Shift+P', stopSounds: 'Escape', startStop: '' },
   };
 
   /** Clamp/clean any voice object (e.g. imported from a friend) into a safe, complete voice. */

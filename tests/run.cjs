@@ -196,11 +196,13 @@ async function studioTests(browser, base, wav) {
 
   await page.click('.pad[data-id] .act.edit');
   await page.fill('#soundName', 'Air horn');
-  await page.focus('#soundKey');
+  await page.click('#soundKeyField .kbd-rec');
   await page.keyboard.press('h');
+  check('the sound editor records a key', (await page.textContent('#soundKeyField .kbd-rec')) === 'H');
   await page.click('#soundForm button[type="submit"]');
   await page.waitForFunction(() => document.querySelector('.pad[data-id] .hit').textContent === 'Air horn');
-  check('sound can be renamed and given a key', (await page.textContent('.pad[data-id] .key')) === 'h');
+  await page.waitForSelector('.pad[data-id] .key');
+  check('sound can be renamed and given a key', (await page.textContent('.pad[data-id] .key')) === 'H');
   await page.keyboard.press('h');
   await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1, null, { timeout: 3000 });
   check('pressing the key plays the sound', true);
@@ -254,7 +256,7 @@ async function studioTests(browser, base, wav) {
   await sleep(200);
   const retrimmed = await soundInfo(0);
   check('re-trimmed sound is shorter and keeps its name and key',
-    Math.abs(retrimmed.duration - 0.3) < 0.02 && retrimmed.name === 'Air horn' && retrimmed.key === 'h',
+    Math.abs(retrimmed.duration - 0.3) < 0.02 && retrimmed.name === 'Air horn' && retrimmed.key === 'H',
     `${retrimmed.duration.toFixed(3)}s, ${retrimmed.name}, key ${retrimmed.key}`);
 
   // Video → audio: record a short WebM (picture + 500 Hz tone) in the page, then add it.
@@ -382,6 +384,90 @@ async function studioTests(browser, base, wav) {
   await page.click('.voice:has(.name:text-is("Shared Bot")) .remove');
   await page.waitForFunction(() => document.querySelectorAll('.voice').length === 22);
   check('custom voices have a Remove button that works', (await page.textContent('.voice.active .name')) === 'Natural');
+
+  // ---------- Settings: shortcuts ----------
+  console.log('\nSettings');
+  const getSettings = () => page.evaluate(async () => (await window.EBVC.loadState()).settings);
+  await page.click('#settingsBtn');
+  await page.waitForSelector('#settingsDlg[open]');
+  const rows = await page.locator('#tabShortcuts .set-row').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+  check('Settings lists the in-tab shortcuts with their keys',
+    rows.length === 5 && rows[0].startsWith('Voice effect on/off') && rows[0].includes('Shift + V') && rows[3].includes('Esc'), rows.join(' | '));
+  check('Settings lists each sound\'s key', (await page.locator('#soundShortcuts .set-row').count()) === 2
+    && (await page.locator('#soundShortcuts .set-row', { hasText: 'Air horn' }).innerText()).includes('H'));
+  check('the hosted site explains browser-wide shortcuts need the extension', await page.isVisible('#noExtensionShortcuts'));
+  check('the app links to the project on GitHub', (await page.getAttribute('#githubLink', 'href')) === 'https://github.com/michaeljierjian/EasyBrowserVoiceChanger');
+
+  await page.click('#tabShortcuts [data-action="nextVoice"] .kbd-rec');
+  check('clicking a shortcut waits for keys', (await page.textContent('#tabShortcuts [data-action="nextVoice"] .kbd-rec')) === 'Press keys…');
+  await page.keyboard.press('Shift+K');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.shortcuts.nextVoice === 'Shift+K');
+  check('a new shortcut is saved', true);
+  await page.waitForSelector('#tabShortcuts [data-action="nextVoice"] button:has-text("Reset")');
+  check('changed shortcuts get a Reset button', true);
+
+  await page.click('#tabShortcuts [data-action="startStop"] .kbd-rec');
+  await page.keyboard.press('Escape');
+  check('Esc cancels without closing Settings', (await page.locator('#settingsDlg[open]').count()) === 1
+    && (await getSettings()).shortcuts.startStop === '');
+
+  // Conflict: give Air horn's key to "Previous voice".
+  await page.click('#tabShortcuts [data-action="prevVoice"] .kbd-rec');
+  await page.keyboard.press('h');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.shortcuts.prevVoice === 'H');
+  const hornKey = await page.evaluate(async () => (await window.EBVC.loadState()).sounds.find((x) => x.name === 'Air horn').key);
+  check('using a key that\'s taken moves it (and says so)', hornKey === '' && (await page.textContent('#toast')).includes('was used for'), `horn key "${hornKey}"`);
+
+  await page.click('#soundShortcuts .set-row:has-text("Air horn") .kbd-rec');
+  await page.keyboard.press('Control+1');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).sounds.find((x) => x.name === 'Air horn').key === 'Ctrl+1');
+  check('sound keys can be changed in Settings (combos too)', true);
+
+  await page.click('#settingsTabs button[data-tab="audio"]');
+  check('Audio settings hold the microphone switches', await page.isVisible('label:has(#noiseSuppression)'));
+  await page.click('#settingsDlg .dlg-foot button:has-text("Done")');
+
+  const before = (await getSettings()).voiceId;
+  await page.keyboard.press('Shift+K');
+  await page.waitForFunction((v) => window.EBVC.loadState().then((st) => st.settings.voiceId !== v), before);
+  check('the new "Next voice" shortcut works', true);
+  const fx = (await getSettings()).enabled;
+  await page.keyboard.press('Shift+V');
+  await page.waitForFunction((v) => window.EBVC.loadState().then((st) => st.settings.enabled === !v), fx);
+  check('Shift+V turns the voice effect on/off', true);
+  await page.keyboard.press('Shift+V');
+  await page.keyboard.press('Control+1');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1, null, { timeout: 3000 });
+  check('a sound plays from its combo key', true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 0, null, { timeout: 3000 });
+  check('Esc stops sounds', true);
+
+  // ---------- Settings: backup ----------
+  await page.evaluate(() => window.EBVC.studio.openSettings('backup'));
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#backupBtn')]);
+  const backupPath = path.join(os.tmpdir(), 'ebvc-backup-test.json');
+  await dl.saveAs(backupPath);
+  const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
+  check('Download a backup saves voices, sounds (with audio) and settings',
+    backup.format === 'ebvc-backup' && backup.sounds.length === 2 && backup.sounds.every((x) => x.data && x.data.length > 100)
+    && backup.customVoices.length >= 1 && backup.settings.shortcuts.nextVoice === 'Shift+K');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#deleteAllBtn');
+  await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 0);
+  check('Delete everything clears sounds and voices',
+    (await page.locator('.voice').count()) === 21 && (await getSettings()).shortcuts.nextVoice === 'Shift+N');
+  page.once('dialog', (d) => d.accept());
+  await page.setInputFiles('#restoreFile', backupPath);
+  await page.waitForFunction(() => document.querySelectorAll('.pad[data-id]').length === 2);
+  check('Restore brings everything back',
+    (await page.locator('.voice').count()) === 21 + backup.customVoices.length && (await getSettings()).shortcuts.nextVoice === 'Shift+K');
+  if (SHOTS) {
+    await page.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
+    await sleep(200);
+    await page.screenshot({ path: path.join(SHOTS, 'settings.png') });
+  }
+  await page.keyboard.press('Escape');
 
   if (SHOTS) {
     await page.evaluate(() => window.EBVC.studio.stop());
@@ -552,6 +638,13 @@ async function extensionTests(base, wav) {
   await popup.click('#stopBtn');
   await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.playing.size === 0, null, { timeout: 4000 });
   check('Stop in the popup stops it in the call', true);
+
+  await studio.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
+  await studio.waitForSelector('#browserShortcuts .set-row');
+  const cmdRows = await studio.locator('#browserShortcuts .set-row').count();
+  check('extension: Settings lists the browser-wide shortcuts', cmdRows >= 11 && (await studio.locator('#browserShortcuts [data-command="toggle-voice"]').innerText()).includes('V'));
+  check('extension (Chrome): offers the browser\'s shortcut page to change them', await studio.isVisible('#openBrowserShortcutsBtn'));
+  await studio.keyboard.press('Escape');
 
   console.log('\nFrom YouTube (extension)');
   fakeVideo = Buffer.from(await studio.evaluate(async () => {
