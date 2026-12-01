@@ -1,5 +1,7 @@
 # Easy Browser Voice Changer
 
+Sooooo, everything is claude, I just wanted a voice changer that was free and easy to use, if you can make it better please just fork it or make your own, I know nothing about code so don't even bother. 
+
 A lightweight voice changer, soundboard and music mixer that lives in your browser.
 
 - **21 built-in voices**: Deep, Demon, Chipmunk, Robot, Alien, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
