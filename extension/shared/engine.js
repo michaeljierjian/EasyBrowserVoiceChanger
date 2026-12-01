@@ -122,7 +122,78 @@
       setSemitones(st, tc = SMOOTH) {
         node.port.postMessage({ ratio: Math.pow(2, st / 12), tc });
       },
+      /** Resolves true if the shifter answers (it's running), false after `ms`. */
+      ping(ms = 800) {
+        return new Promise((resolve) => {
+          const t = setTimeout(() => resolve(false), ms);
+          node.port.onmessage = (e) => { if (e.data && e.data.pong) { clearTimeout(t); resolve(true); } };
+          node.port.postMessage({ ping: true });
+        });
+      },
       dispose() { node.disconnect(); },
+    };
+  }
+
+  /** Channel vocoder: carrier (sawtooth at a set frequency) shaped by the voice's band envelopes. */
+  function createVocoder(ctx, voice) {
+    const output = makeGain(ctx, 0);
+    const carrier = ctx.createOscillator();
+    carrier.type = 'sawtooth';
+    carrier.frequency.value = 220;
+    const carrier2 = ctx.createOscillator(); // a second, slightly detuned buzz for a fuller sound
+    carrier2.type = 'sawtooth';
+    carrier2.frequency.value = 220;
+    carrier2.detune.value = 7;
+    const carrierMix = makeGain(ctx, 0.5);
+    carrier.connect(carrierMix);
+    carrier2.connect(carrierMix);
+    const absCurve = new Float32Array(1025);
+    for (let i = 0; i < absCurve.length; i++) absCurve[i] = Math.abs((i / (absCurve.length - 1)) * 2 - 1);
+    const BANDS = 14;
+    const lo = 140;
+    const hi = 6500;
+    const nodes = [];
+    const links = []; // [from, to] pairs, connected only while Robot tune is in use (saves CPU)
+    const sum = makeGain(ctx, 1);
+    for (let b = 0; b < BANDS; b++) {
+      const f = lo * Math.pow(hi / lo, (b + 0.5) / BANDS);
+      const q = 5;
+      const an = ctx.createBiquadFilter(); // analysis: how loud the voice is in this band
+      an.type = 'bandpass'; an.frequency.value = f; an.Q.value = q;
+      const rect = ctx.createWaveShaper(); rect.curve = absCurve;
+      const smooth = ctx.createBiquadFilter(); smooth.type = 'lowpass'; smooth.frequency.value = 35; smooth.Q.value = 0.5;
+      const boost = makeGain(ctx, 6); // envelopes are small; bring them up
+      const vca = makeGain(ctx, 0);
+      const syn = ctx.createBiquadFilter(); // synthesis: the same band of the carrier
+      syn.type = 'bandpass'; syn.frequency.value = f; syn.Q.value = q;
+      an.connect(rect).connect(smooth).connect(boost).connect(vca.gain);
+      syn.connect(vca).connect(sum);
+      links.push([voice, an], [carrierMix, syn]);
+      nodes.push(an, rect, smooth, boost, vca, syn);
+    }
+    sum.connect(output);
+    let active = false;
+    carrier.start();
+    carrier2.start();
+    return {
+      output,
+      setFrequency(hz, tc = 0.004) {
+        carrier.frequency.setTargetAtTime(hz, ctx.currentTime, tc);
+        carrier2.frequency.setTargetAtTime(hz, ctx.currentTime, tc);
+      },
+      setLevel(v) {
+        ramp(ctx, output.gain, v);
+        const want = v > 0.001;
+        if (want !== active) {
+          active = want;
+          for (const [a, b] of links) { if (want) a.connect(b); else a.disconnect(b); }
+        }
+      },
+      dispose() {
+        for (const o of [carrier, carrier2]) { try { o.stop(); } catch (_) { /* done */ } }
+        output.disconnect();
+        for (const n of nodes) n.disconnect();
+      },
     };
   }
 
@@ -162,10 +233,17 @@
     const shifter = ctx.__ebvcPitchReady ? createWorkletShifter(ctx) : createPitchShifter(ctx);
     const pitchDry = makeGain(ctx, 1);
     const pitchWet = makeGain(ctx, 0);
+    const pitchOut = makeGain(ctx, 1); // turned down a little when "Robot tune" is mixed in
     const afterPitch = makeGain(ctx);
-    input.connect(pitchDry).connect(afterPitch);
+    input.connect(pitchDry).connect(pitchOut);
     input.connect(shifter.input);
-    shifter.output.connect(pitchWet).connect(afterPitch);
+    shifter.output.connect(pitchWet).connect(pitchOut);
+    pitchOut.connect(afterPitch);
+
+    // 1b. Robot tune: a buzzy tone held exactly on the snapped note, shaped by your voice's tone
+    // (a 14-band vocoder). It makes autotune sound unmistakably "autotuned", even on an in-tune voice.
+    const vocoder = createVocoder(ctx, input);
+    vocoder.output.connect(afterPitch);
 
     // 2. Robot (ring modulator)
     const ringDry = makeGain(ctx, 1);
@@ -313,7 +391,9 @@
         const st = Math.max(-12.5, Math.min(12.5, 12 * Math.log2(target / f))); // from the sung note straight to the target
         tuned.at = ctx.currentTime;
         lastPitch = f;
-        if (tuned.applied === null || Math.abs(st - tuned.applied) > 0.02) {
+        tuneStatus.shift = v.autotune > 0.005 ? st - v.pitch : 0;
+        if (v.tuneRobot > 0.005) vocoder.setFrequency(target, 0.003); // perfectly steady, on the note
+        if (v.autotune > 0.005 && (tuned.applied === null || Math.abs(st - tuned.applied) > 0.02)) {
           tuned.applied = st;
           shifter.setSemitones(st, tc);
         }
@@ -337,6 +417,7 @@
       input,
       output,
       usesWorklet: !!shifter.worklet,
+      checkShifter: () => (shifter.ping ? shifter.ping() : Promise.resolve(true)),
       tuneStatus,
       get tuning() { return !!tuneTimer; },
       get voice() { return current; },
@@ -344,10 +425,13 @@
         const v = { ...E.VOICE_DEFAULTS, ...voiceIn };
         current = v;
 
-        const tuning = v.autotune > 0.005;
-        const pitchOn = Math.abs(v.pitch) >= 0.01 || tuning;
-        if (!tuning || !lastPitch) shifter.setSemitones(Math.abs(v.pitch) >= 0.01 ? v.pitch : 0);
+        const tuning = v.autotune > 0.005 || v.tuneRobot > 0.005;
+        const correcting = v.autotune > 0.005;
+        const pitchOn = Math.abs(v.pitch) >= 0.01 || correcting;
+        if (!correcting || !lastPitch) shifter.setSemitones(Math.abs(v.pitch) >= 0.01 ? v.pitch : 0);
         setTuning(tuning);
+        vocoder.setLevel(v.tuneRobot * 1.05);
+        ramp(ctx, pitchOut.gain, 1 - v.tuneRobot * 0.55);
         ramp(ctx, pitchWet.gain, pitchOn ? 1 : 0);
         ramp(ctx, pitchDry.gain, pitchOn ? 0 : 1);
 
@@ -395,6 +479,7 @@
       dispose() {
         setTuning(false);
         shifter.dispose();
+        vocoder.dispose();
         for (const o of oscillators) {
           try { o.stop(); } catch (_) { /* already stopped */ }
         }

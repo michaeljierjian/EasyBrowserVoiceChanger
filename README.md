@@ -13,7 +13,7 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 ## Features
 
 - **32 built-in voices**: Deep, Demon, Zombie, Chipmunk, Elf, Robot, Cyborg, Alien, Hard Tune, Choir, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
-- **Autotune**: snaps your voice to the nearest note, from a natural polish to the robotic pop-star sound. Pick a key and scale, and add it to any voice.
+- **Autotune**: snaps your voice to the nearest note, from a natural polish to the robotic pop-star sound, with an optional **Robot tune** layer that sings along exactly on the notes. Pick a key and scale, and add it to any voice.
 - **Make your own voices** with simple sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb), and share them with friends as a short code or a file.
 - **Voice library**: search and browse voices by category. Pin your favorites to the home screen, jump to a random voice, or give any voice its own key.
 - **Soundboard**: add audio files, video files (the sound is kept), YouTube clips, recordings of your mic, or 16 free built-in sounds. Trim each one, sort them into categories, and choose how each plays (start over, play on top, press again to stop, loop, or only you hear it). Loud and quiet sounds are evened out automatically.

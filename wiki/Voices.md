@@ -13,6 +13,8 @@ Autotune snaps your voice to the nearest musical note.
 
 - Try the **Hard Tune** voice (instant, robotic snap) or **Pop Star** (tuned, with a little echo).
 - Add it to any voice in the editor: **Autotune** sets the strength (100% = instant snap; lower = more natural), **Tune key** and **Tune scale** choose which notes it snaps to. **Chromatic** works with anything; pick a key and Major/Minor to match a song.
+- **Robot tune** adds a buzzy layer that sings along exactly on the snapped notes, shaped by your voice. That's what makes it sound unmistakably "autotuned", even if you sing in tune. Hard Tune uses about half; Robo Singer uses a lot.
+- While it's on, a readout under the voice name shows the note you sang and the note it snaps to.
 - It works best when you sing or hum. Speech gets a fun, robotic wobble.
 
 ## Make your own

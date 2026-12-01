@@ -541,7 +541,14 @@
       const ctx = E.createContext();
       await ctx.resume();
       if (settings.smoothPitch !== false) await E.loadPitchWorklet(ctx); // smooth pitch shifter (falls back to the basic one if unavailable)
-      const engine = new E.Engine(ctx);
+      let engine = new E.Engine(ctx);
+      if (engine.chain.usesWorklet && !(await engine.chain.checkShifter())) {
+        // The smooth shifter loaded but isn't answering in this browser: use the basic one instead.
+        engine.dispose();
+        ctx.__ebvcPitchReady = false;
+        engine = new E.Engine(ctx);
+        toast('Using the basic pitch shifter in this browser.');
+      }
       engine.onsound = (id, playing) => {
         const pad = document.querySelector(`.pad[data-id="${CSS.escape(id)}"]`);
         if (pad && !playing) {
@@ -707,7 +714,7 @@
     const box = $('tuneStatus');
     const chain = live.engine && live.engine.chain;
     const v = editing ? editing.draft : currentVoice();
-    if (!live.running || !chain || !(v.autotune > 0.005) || !settings.enabled) { box.hidden = true; return; }
+    if (!live.running || !chain || !(v.autotune > 0.005 || v.tuneRobot > 0.005) || !settings.enabled) { box.hidden = true; return; }
     box.hidden = false;
     const st = chain.tuneStatus;
     const fresh = st.heard !== null && live.ctx.currentTime - st.at < 0.4;
@@ -716,7 +723,8 @@
     else if (!fresh) box.textContent = `Autotune: listening… sing or hum a note (${shifter})`;
     else {
       const cents = Math.round((st.heard - st.note) * 100);
-      box.textContent = `Autotune: you sang ${NOTE(st.heard)} (${cents > 0 ? '+' : ''}${cents}¢) → snapping to ${NOTE(st.note)} (${shifter})`;
+      const robot = v.tuneRobot > 0.005 ? ` · robot tune ${Math.round(v.tuneRobot * 100)}%` : '';
+      box.textContent = `Autotune: you sang ${NOTE(st.heard)} (${cents > 0 ? '+' : ''}${cents}¢) → snapping to ${NOTE(st.note)}${robot}`;
     }
   }
 

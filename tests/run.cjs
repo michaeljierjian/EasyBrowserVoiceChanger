@@ -262,7 +262,7 @@ async function engineTests(page) {
   });
   const glide = await page.evaluate(async () => {
     const E = window.EBVC;
-    const run = async (level) => {
+    const run = async (level, tuneRobot = 0) => {
       const ctx = new AudioContext();
       await ctx.resume();
       await E.loadPitchWorklet(ctx);
@@ -273,7 +273,7 @@ async function engineTests(page) {
       osc.frequency.exponentialRampToValueAtTime(150, t0 + 3);
       const lp = ctx.createBiquadFilter(); lp.frequency.value = 2500;
       const g = ctx.createGain(); g.gain.value = level;
-      const chain = E.createVoiceChain(ctx); chain.set({ ...E.VOICE_DEFAULTS, autotune: 1 });
+      const chain = E.createVoiceChain(ctx); chain.set({ ...E.VOICE_DEFAULTS, autotune: 1, tuneRobot });
       osc.connect(lp).connect(g).connect(chain.input);
       const cap = []; const sp = ctx.createScriptProcessor(2048, 1, 1);
       sp.onaudioprocess = (e) => cap.push(new Float32Array(e.inputBuffer.getChannelData(0)));
@@ -293,8 +293,9 @@ async function engineTests(page) {
       }
       return on / n;
     };
-    return { normal: await run(0.2), quiet: await run(0.01) };
+    return { normal: await run(0.2), quiet: await run(0.01), robot: await run(0.2, 1) };
   });
+  check('"Robot tune" sings along exactly on the notes', glide.robot > 0.8, `${Math.round(glide.robot * 100)}% on a note`);
   check('autotune locks a sliding voice onto notes (hard-tune effect)', glide.normal > 0.75, `${Math.round(glide.normal * 100)}% on a note (no autotune ≈ 30%)`);
   check('…even with a quiet microphone', glide.quiet > 0.75, `${Math.round(glide.quiet * 100)}% on a note`);
   check('autotune is smooth (no extra choppiness over the clean voice)', chop.tuned - chop.clean < 0.02,
