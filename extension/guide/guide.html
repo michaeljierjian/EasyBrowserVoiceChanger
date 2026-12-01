@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="ebvc-version" content="1.3.0">
+  <meta name="ebvc-version" content="1.3.1">
   <title>How to use · Easy Browser Voice Changer</title>
   <meta name="description" content="How to use Easy Browser Voice Changer: a free voice changer, soundboard and music mixer for Discord and any game you play. Step-by-step setup for Windows, macOS and Linux.">
   <meta name="theme-color" content="#5b5bd6">
@@ -16,14 +16,14 @@
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="../icons/icon-32.png?v=1.3.0">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.3.0">
-  <link rel="stylesheet" href="guide.css?v=1.3.0">
+  <link rel="icon" href="../icons/icon-32.png?v=1.3.1">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.3.1">
+  <link rel="stylesheet" href="guide.css?v=1.3.1">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="../studio/studio.html">
-      <img src="../icons/icon-32.png?v=1.3.0" alt="" width="22" height="22">
+      <img src="../icons/icon-32.png?v=1.3.1" alt="" width="22" height="22">
       <span>Voice Changer</span>
     </a>
     <a class="btn primary sm" href="../studio/studio.html">Open the voice changer</a>
@@ -34,6 +34,9 @@
       <div class="toc-title">On this page</div>
       <a href="#start">Quick start</a>
       <a href="#mic">Set up the virtual mic</a>
+      <a class="sub" href="#mic-windows">Windows</a>
+      <a class="sub" href="#mic-mac">macOS</a>
+      <a class="sub" href="#mic-linux">Linux</a>
       <a href="#voices">Voices</a>
       <a href="#soundboard">Soundboard</a>
       <a href="#youtube">Sounds from YouTube</a>
@@ -68,13 +71,10 @@
       <section id="mic">
         <h2>Set up the virtual mic</h2>
         <p>Your browser can't create a microphone by itself, so you install a small free "virtual cable" once. The voice changer sends your changed voice into it, and every app on your computer can pick it as a microphone.</p>
-        <div class="tabs" id="osTabs" role="tablist">
-          <button data-os="windows" role="tab">Windows</button>
-          <button data-os="mac" role="tab">macOS</button>
-          <button data-os="linux" role="tab">Linux</button>
-        </div>
+        <p class="jump">Jump to: <a href="#mic-windows">Windows</a> · <a href="#mic-mac">macOS</a> · <a href="#mic-linux">Linux</a></p>
 
-        <div class="os" data-os="windows">
+        <div class="os" id="mic-windows" data-os="windows">
+          <h3>Windows <span class="yours">your system</span></h3>
           <ol class="steps">
             <li>Download <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-CABLE</a> (free), unzip it, and run <b>VBCABLE_Setup_x64</b> as administrator. Restart your computer.</li>
             <li>In the voice changer, set <b>Send to</b> to <b>CABLE Input</b>.</li>
@@ -82,7 +82,8 @@
           </ol>
         </div>
 
-        <div class="os" data-os="mac">
+        <div class="os" id="mic-mac" data-os="mac">
+          <h3>macOS <span class="yours">your system</span></h3>
           <ol class="steps">
             <li>Download and install <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole 2ch</a> (free).</li>
             <li>In the voice changer, set <b>Send to</b> to <b>BlackHole 2ch</b>.</li>
@@ -90,7 +91,8 @@
           </ol>
         </div>
 
-        <div class="os" data-os="linux">
+        <div class="os" id="mic-linux" data-os="linux">
+          <h3>Linux (PipeWire) <span class="yours">your system</span></h3>
           <ol class="steps">
             <li>Open a terminal and run:
               <div class="code"><pre>curl -fsSLO https://raw.githubusercontent.com/michaeljierjian/EasyBrowserVoiceChanger/main/linux/setup-linux.sh
@@ -221,7 +223,7 @@ bash setup-linux.sh install</pre></div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="../studio/update.js?v=1.3.0"></script>
-  <script src="guide.js?v=1.3.0"></script>
+  <script src="../studio/update.js?v=1.3.1"></script>
+  <script src="guide.js?v=1.3.1"></script>
 </body>
 </html>

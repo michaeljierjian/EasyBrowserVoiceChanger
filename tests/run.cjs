@@ -430,9 +430,9 @@ async function updateTests(browser, base) {
     await g.goto(new URL(href, g.url()).href);
     await g.waitForSelector('h1');
     check('the Studio links to a How to use page', (await g.textContent('h1')) === 'How to use the voice changer');
-    check('the How to use page shows one system\'s setup steps', (await g.locator('.os.active').count()) === 1);
-    await g.click('#osTabs button[data-os="windows"]');
-    check('switching systems shows that system\'s steps', (await g.textContent('.os.active')).includes('VB-CABLE'));
+    const visible = await g.locator('.os').evaluateAll((els) => els.map((e) => e.offsetParent !== null && e.getBoundingClientRect().height > 0));
+    check('all three systems\' setup steps are on the page (no tabs to press)', visible.length === 3 && visible.every(Boolean) && !(await g.locator('#osTabs').count()));
+    check('your own system is marked', (await g.locator('.os.mine').count()) === 1 && (await g.locator('.os.mine .yours').isVisible()));
     const studioHref = await g.getAttribute('.hero .btn.primary', 'href');
     check('the How to use page links back to the voice changer', new URL(studioHref, g.url()).pathname.endsWith('/extension/studio/studio.html'));
     if (SHOTS) {

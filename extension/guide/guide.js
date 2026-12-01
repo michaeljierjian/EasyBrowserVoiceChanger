@@ -1,4 +1,4 @@
-/* Easy Browser Voice Changer — "How to use" page: system tabs and copy buttons. */
+/* Easy Browser Voice Changer — "How to use" page: marks your system, adds copy buttons. */
 (() => {
   'use strict';
   const detectOS = () => {
@@ -7,15 +7,9 @@
     if (/mac/i.test(p) && !/iphone|ipad/i.test(p)) return 'mac';
     return 'windows';
   };
-  const show = (os) => {
-    for (const b of document.querySelectorAll('#osTabs button')) {
-      b.classList.toggle('active', b.dataset.os === os);
-      b.setAttribute('aria-selected', String(b.dataset.os === os));
-    }
-    for (const s of document.querySelectorAll('.os')) s.classList.toggle('active', s.dataset.os === os);
-  };
-  for (const b of document.querySelectorAll('#osTabs button')) b.addEventListener('click', () => show(b.dataset.os));
-  show(detectOS());
+  // Everything is on one page; just mark the visitor's own system.
+  const mine = document.querySelector(`.os[data-os="${detectOS()}"]`);
+  if (mine) mine.classList.add('mine');
 
   let timer = 0;
   const toast = (msg) => {
