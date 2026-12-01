@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ebvc-studio" content="1">
+  <title>Voice Changer Studio</title>
+  <link rel="icon" href="../icons/icon-32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="../icons/icon-32.png" alt="" width="22" height="22">
+      <span>Voice Changer</span>
+    </div>
+    <div class="topbar-right">
+      <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Not live</span></span>
+      <button class="btn ghost sm" id="setupBtn">Setup</button>
+      <label class="switch" title="Voice effect on/off"><input type="checkbox" id="enabled"><span></span></label>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="col-main">
+      <div class="section-head">
+        <h2>Voices</h2>
+        <div class="actions">
+          <button class="btn ghost sm" id="importVoiceBtn">Import / share</button>
+          <button class="btn sm" id="newVoiceBtn">New voice</button>
+        </div>
+      </div>
+      <div class="voice-grid" id="voices"></div>
+
+      <div class="section-head">
+        <h2>Soundboard</h2>
+        <div class="actions">
+          <button class="btn ghost sm" id="stopAllBtn">Stop all</button>
+          <button class="btn sm" id="addSoundBtn">Add sounds</button>
+        </div>
+      </div>
+      <div class="pad-grid" id="pads"></div>
+      <p class="hint pad-hint">Drop audio files anywhere on this page to add them. Press a sound's key to play it while this tab is focused.</p>
+      <input type="file" id="soundFile" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,.opus" multiple hidden>
+    </section>
+
+    <aside class="col-side">
+      <div class="card">
+        <button class="btn primary block" id="startBtn">Start</button>
+        <div class="meters">
+          <div class="meter"><span>Mic</span><div class="bar"><i id="meterIn"></i></div></div>
+          <div class="meter"><span>Out</span><div class="bar"><i id="meterOut"></i></div></div>
+        </div>
+        <p class="hint" id="liveHint">Start the voice changer to send your voice to the virtual mic.</p>
+      </div>
+
+      <div class="card">
+        <h3>Mix</h3>
+        <div class="slider-row"><label for="voiceVolume">Voice</label><input type="range" id="voiceVolume" min="0" max="2" step="0.01"><output></output></div>
+        <div class="slider-row"><label for="musicVolume">Music</label><input type="range" id="musicVolume" min="0" max="1.5" step="0.01"><output></output></div>
+        <div class="slider-row"><label for="soundVolume">Sounds</label><input type="range" id="soundVolume" min="0" max="1.5" step="0.01"><output></output></div>
+        <div class="slider-row"><label for="monitorVolume">Monitor</label><input type="range" id="monitorVolume" min="0" max="1.5" step="0.01"><output></output></div>
+        <div class="toggles">
+          <div class="row"><span>Hear myself</span><label class="switch"><input type="checkbox" id="hearSelf"><span></span></label></div>
+          <div class="row"><span>Hear sounds &amp; music</span><label class="switch"><input type="checkbox" id="hearSounds"><span></span></label></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Music</h3>
+        <div class="field">
+          <select id="musicSource"></select>
+        </div>
+        <p class="hint" id="musicHint">Mix music (e.g. Spotify) into your mic. See Setup for how to route it.</p>
+      </div>
+
+      <div class="card">
+        <h3>Devices</h3>
+        <div class="field">
+          <label for="micDevice">Microphone</label>
+          <select id="micDevice"></select>
+        </div>
+        <div class="field">
+          <label for="outputDevice">Send to (virtual mic)</label>
+          <div class="inline">
+            <select id="outputDevice"></select>
+            <button class="btn sm" id="chooseOutputBtn" hidden>Choose…</button>
+          </div>
+        </div>
+        <p class="hint" id="outputHint"></p>
+        <div class="toggles">
+          <div class="row"><span>Noise suppression</span><label class="switch"><input type="checkbox" id="noiseSuppression"><span></span></label></div>
+          <div class="row"><span>Echo cancellation</span><label class="switch"><input type="checkbox" id="echoCancellation"><span></span></label></div>
+          <div class="row"><span>Auto volume</span><label class="switch"><input type="checkbox" id="autoGainControl"><span></span></label></div>
+        </div>
+      </div>
+
+      <div class="card" id="websiteCard" hidden>
+        <div class="row">
+          <div>
+            <div class="title">Website mode</div>
+            <p class="hint">Change your voice automatically on sites like Discord, Meet or Zoom in this browser. No setup needed.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="websiteMode"><span></span></label>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Voice editor -->
+  <dialog id="editorDlg">
+    <form method="dialog" id="editorForm">
+      <div class="dlg-head">
+        <input type="text" id="voiceName" maxlength="40" placeholder="Voice name" aria-label="Voice name" class="title-input">
+        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="dlg-body" id="editorBody"></div>
+      <div class="dlg-foot">
+        <button type="button" class="btn ghost sm danger" id="deleteVoiceBtn">Delete</button>
+        <button type="button" class="btn ghost sm" id="resetVoiceBtn">Reset</button>
+        <button type="button" class="btn ghost sm" id="shareVoiceBtn">Copy share code</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn sm" data-close>Cancel</button>
+        <button type="submit" class="btn primary sm" id="saveVoiceBtn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Import / export voices -->
+  <dialog id="importDlg">
+    <div class="dlg-head">
+      <h2>Import or share voices</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="importText">Paste a share code or voice file contents</label>
+        <textarea id="importText" placeholder="EBVC1:…"></textarea>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="importFileBtn">Open voice file…</button>
+        <button class="btn primary sm" id="importBtn">Import</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <hr>
+      <div class="row">
+        <p class="hint">Save all your custom voices as a file to back them up or send to friends.</p>
+        <button class="btn sm" id="exportAllBtn">Export my voices</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Sound editor -->
+  <dialog id="soundDlg">
+    <form method="dialog" id="soundForm">
+      <div class="dlg-head">
+        <h2>Edit sound</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="dlg-body">
+        <div class="field">
+          <label for="soundName">Name</label>
+          <input type="text" id="soundName" maxlength="40">
+        </div>
+        <div class="field">
+          <label>Volume</label>
+          <div class="slider-row"><span></span><input type="range" id="soundVol" min="0" max="2" step="0.01"><output></output></div>
+        </div>
+        <div class="field">
+          <label for="soundKey">Shortcut key (while the Studio tab is focused)</label>
+          <input type="text" id="soundKey" maxlength="1" placeholder="Press a key" autocomplete="off">
+        </div>
+        <p class="hint" id="soundSlot"></p>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn ghost sm danger" id="deleteSoundBtn">Delete</button>
+        <button type="button" class="btn ghost sm" id="previewSoundBtn">Preview</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn sm" data-close>Cancel</button>
+        <button type="submit" class="btn primary sm">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Setup guide -->
+  <dialog id="setupDlg" class="wide">
+    <div class="dlg-head">
+      <h2>Setup</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dlg-body guide">
+      <div class="tabs" id="osTabs">
+        <button data-os="web">Websites only</button>
+        <button data-os="linux">Linux</button>
+        <button data-os="windows">Windows</button>
+        <button data-os="mac">macOS</button>
+      </div>
+
+      <section data-guide="web">
+        <p>On websites like Discord, Google Meet, Zoom or Teams in this browser, your voice changes automatically. There's nothing to install.</p>
+        <ol>
+          <li>Make sure <b>Website mode</b> is on (in the Studio sidebar or the toolbar popup).</li>
+          <li>Join a call. Pick voices and play sounds from the toolbar popup.</li>
+        </ol>
+        <p class="hint">To use your changed voice in desktop apps and games, pick your system (Linux, Windows or macOS) above.</p>
+      </section>
+
+      <section data-guide="linux">
+        <p>PipeWire can create a virtual mic called <b>VoiceChanger Mic</b> that every app can use. You only need to do this once.</p>
+        <ol>
+          <li>Download and run the setup script:
+            <div class="code"><pre>curl -fsSLO https://raw.githubusercontent.com/michaeljierjian/EasyBrowserVoiceChanger/main/linux/setup-linux.sh
+bash setup-linux.sh install</pre></div>
+          </li>
+          <li>Here, set <b>Send to</b> to <b>VoiceChanger (voice output)</b> and press <b>Start</b>.</li>
+          <li>In Discord, OBS, Steam or any other app, set the microphone to <b>VoiceChanger Mic</b>.</li>
+        </ol>
+        <h4>Music (Spotify)</h4>
+        <ol>
+          <li>Send Spotify's audio to <b>VoiceChanger Music</b>, either with <code>pavucontrol</code> (Playback tab) or by running:
+            <div class="code"><pre>bash setup-linux.sh spotify</pre></div>
+          </li>
+          <li>Here, set <b>Music</b> to <b>VoiceChanger Music In</b>. You'll hear it through <b>Hear sounds &amp; music</b>.</li>
+        </ol>
+        <p class="hint">Remove everything later with <code>bash setup-linux.sh uninstall</code>.</p>
+      </section>
+
+      <section data-guide="windows">
+        <ol>
+          <li>Install the free <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-CABLE</a> driver, then restart.</li>
+          <li>Here, set <b>Send to</b> to <b>CABLE Input</b> and press <b>Start</b>.</li>
+          <li>In Discord or any other app, set the microphone to <b>CABLE Output</b>.</li>
+        </ol>
+        <h4>Music (Spotify)</h4>
+        <ul>
+          <li><b>Chrome, Edge or Brave:</b> set <b>Music</b> to <b>Share a tab</b>, pick the Spotify Web Player tab and tick "Share tab audio". If that tab comes through silent, use the option below.</li>
+          <li><b>Any browser:</b> install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-CABLE A+B</a>. In Windows Settings → System → Sound → Volume mixer, set Spotify's output to <b>CABLE-A Input</b>. Then set <b>Music</b> here to <b>CABLE-A Output</b>.</li>
+        </ul>
+      </section>
+
+      <section data-guide="mac">
+        <ol>
+          <li>Install the free <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole 2ch</a> driver.</li>
+          <li>Here, set <b>Send to</b> to <b>BlackHole 2ch</b> and press <b>Start</b>.</li>
+          <li>In Discord or any other app, set the microphone to <b>BlackHole 2ch</b>.</li>
+        </ol>
+        <h4>Music (Spotify)</h4>
+        <ul>
+          <li><b>Chrome, Edge or Brave:</b> set <b>Music</b> to <b>Share a tab</b> and pick the Spotify Web Player tab.</li>
+          <li><b>Any browser:</b> install BlackHole 16ch and send Spotify to it with an audio routing app. Then set <b>Music</b> here to <b>BlackHole 16ch</b>.</li>
+        </ul>
+      </section>
+
+      <h4>Tips</h4>
+      <ul class="hint-list">
+        <li>Keep this tab open while you use the virtual mic. Pinning it helps.</li>
+        <li>Playing music? Turn off noise suppression in Discord or your call app, or it may filter the music out.</li>
+        <li>Keyboard shortcuts (toggle voice, next voice, stop sounds, sounds 1–8) can be changed in your browser's extension shortcut settings.</li>
+      </ul>
+    </div>
+  </dialog>
+
+  <div class="drop-overlay" id="dropOverlay"><div>Drop audio files to add them to the soundboard</div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="../shared/presets.js"></script>
+  <script src="../shared/store.js"></script>
+  <script src="../shared/engine.js"></script>
+  <script src="studio.js"></script>
+</body>
+</html>

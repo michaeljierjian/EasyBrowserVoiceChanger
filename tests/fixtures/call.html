@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fake call</title><link rel="icon" href="data:,"></head>
+<body>
+<p>Fake video-call page used by the automated tests.</p>
+<script>
+  window.startCall = async () => {
+    window.callStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    ctx.createMediaStreamSource(window.callStream).connect(an);
+    window.callAnalyser = an;
+    const t = window.callStream.getAudioTracks()[0];
+    return { label: t.label, settings: t.getSettings() };
+  };
+  window.callLevel = () => {
+    const d = new Float32Array(2048);
+    window.callAnalyser.getFloatTimeDomainData(d);
+    let s = 0;
+    for (const x of d) s += x * x;
+    return Math.sqrt(s / d.length);
+  };
+  window.endCall = () => window.callStream.getTracks().forEach((t) => t.stop());
+</script>
+</body>
+</html>

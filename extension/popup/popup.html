@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Voice Changer</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="../icons/icon-32.png" alt="" width="20" height="20"><span>Voice Changer</span></div>
+    <label class="switch" title="Voice effect on/off"><input type="checkbox" id="enabled"><span></span></label>
+  </header>
+
+  <div class="notice" id="permNotice" hidden>
+    <span>Allow the voice changer on websites to use website mode.</span>
+    <button class="btn sm primary" id="grantBtn">Allow</button>
+  </div>
+
+  <section>
+    <div class="label">Voice</div>
+    <div class="chips" id="voices"></div>
+  </section>
+
+  <section>
+    <div class="row head">
+      <div class="label">Soundboard</div>
+      <button class="btn ghost sm" id="stopBtn">Stop</button>
+    </div>
+    <div class="pads" id="pads"></div>
+  </section>
+
+  <section class="settings">
+    <div class="row"><span>Website mode</span><label class="switch"><input type="checkbox" id="websiteMode"><span></span></label></div>
+    <p class="hint">Changes your voice on sites like Discord, Meet and Zoom.</p>
+  </section>
+
+  <footer>
+    <span class="status"><span class="dot" id="studioDot"></span><span id="studioText">Studio closed</span></span>
+    <button class="btn sm" id="studioBtn">Open Studio</button>
+  </footer>
+
+  <script src="../shared/presets.js"></script>
+  <script src="../shared/store.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

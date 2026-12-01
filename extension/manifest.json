@@ -1,0 +1,119 @@
+{
+  "manifest_version": 3,
+  "name": "Easy Browser Voice Changer",
+  "short_name": "Voice Changer",
+  "version": "1.0.0",
+  "description": "Lightweight voice changer, soundboard and music mixer for calls. Works on any website, and in any app with a virtual mic.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Voice Changer",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "shared/presets.js",
+      "shared/store.js",
+      "background.js"
+    ]
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "shared/presets.js",
+        "shared/engine.js",
+        "content/hook.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "shared/store.js",
+        "content/bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "commands": {
+    "toggle-voice": {
+      "suggested_key": {
+        "default": "Alt+Shift+V"
+      },
+      "description": "Turn the voice effect on/off"
+    },
+    "next-voice": {
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
+      "description": "Switch to the next voice"
+    },
+    "stop-sounds": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Stop all soundboard sounds"
+    },
+    "sound-1": {
+      "description": "Play soundboard sound 1"
+    },
+    "sound-2": {
+      "description": "Play soundboard sound 2"
+    },
+    "sound-3": {
+      "description": "Play soundboard sound 3"
+    },
+    "sound-4": {
+      "description": "Play soundboard sound 4"
+    },
+    "sound-5": {
+      "description": "Play soundboard sound 5"
+    },
+    "sound-6": {
+      "description": "Play soundboard sound 6"
+    },
+    "sound-7": {
+      "description": "Play soundboard sound 7"
+    },
+    "sound-8": {
+      "description": "Play soundboard sound 8"
+    }
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "easy-browser-voice-changer@extension",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  }
+}

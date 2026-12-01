@@ -1,0 +1,338 @@
+/*
+ * Automated checks for Easy Browser Voice Changer (Chromium + Playwright, fake microphone).
+ *
+ *   npm test                 # or: node tests/run.cjs
+ *   (needs a display for the extension part; on a headless Linux box: xvfb-run node tests/run.cjs)
+ *
+ * 1. Engine: pitch shifting lands on the right note; every built-in voice is stable.
+ * 2. Studio (as a plain web page): start, voices, soundboard, voice editor, share codes.
+ * 3. Extension: website mode changes the mic on a page, popup controls it, soundboard reaches the call.
+ */
+const { chromium } = require('playwright');
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const EXT = path.join(ROOT, 'extension');
+const SHOTS = process.env.SHOTS_DIR || '';
+const MEDIA_ARGS = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'];
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failures++;
+  console.log(`${ok ? '  ✓' : '  ✗'} ${name}${detail ? `  (${detail})` : ''}`);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function serve() {
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const server = http.createServer((req, res) => {
+    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+function writeTestWav(file, seconds = 1.5, freq = 660) {
+  const rate = 44100;
+  const n = Math.floor(rate * seconds);
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8);
+  buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * freq * i) / rate) * 16000), 44 + i * 2);
+  fs.writeFileSync(file, buf);
+}
+
+function watchErrors(page, label, errors) {
+  page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${label}: ${m.text()}`); });
+}
+
+async function engineTests(page) {
+  console.log('\nEngine');
+  const pitch = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const peak = (data, sr) => {
+      let best = 0;
+      let bestF = 0;
+      for (let f = 80; f <= 2400; f += 1) {
+        const w = (2 * Math.PI * f) / sr;
+        const c = 2 * Math.cos(w);
+        let s1 = 0;
+        let s2 = 0;
+        for (let i = 0; i < data.length; i++) {
+          const s0 = data[i] + c * s1 - s2;
+          s2 = s1;
+          s1 = s0;
+        }
+        const p = s1 * s1 + s2 * s2 - c * s1 * s2;
+        if (p > best) { best = p; bestF = f; }
+      }
+      return bestF;
+    };
+    const out = {};
+    for (const st of [-12, -7, -4, 0, 3, 5, 9, 12]) {
+      const sr = 48000;
+      const ctx = new OfflineAudioContext(1, sr, sr);
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 440;
+      const chain = E.createVoiceChain(ctx);
+      chain.set({ ...E.VOICE_DEFAULTS, pitch: st });
+      osc.connect(chain.input);
+      chain.output.connect(ctx.destination);
+      osc.start();
+      const buf = await ctx.startRendering();
+      out[st] = peak(buf.getChannelData(0).subarray(sr * 0.3, sr * 0.8), sr);
+    }
+    return out;
+  });
+  for (const [st, f] of Object.entries(pitch)) {
+    const want = 440 * Math.pow(2, Number(st) / 12);
+    check(`pitch ${st > 0 ? '+' : ''}${st} st → ${Math.round(want)} Hz`, Math.abs(f - want) / want < 0.03, `got ${f} Hz`);
+  }
+
+  const voices = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const res = [];
+    for (const v of E.BUILTIN_VOICES) {
+      const sr = 48000;
+      const ctx = new OfflineAudioContext(2, sr * 2, sr);
+      // speech-ish test signal: buzzy 140 Hz tone, syllable-like envelope
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 140;
+      const env = ctx.createGain();
+      env.gain.value = 0;
+      for (let t = 0; t < 2; t += 0.25) {
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(0.3, t + 0.05);
+        env.gain.linearRampToValueAtTime(0, t + 0.2);
+      }
+      const chain = E.createVoiceChain(ctx);
+      chain.set(v);
+      osc.connect(env).connect(chain.input);
+      chain.output.connect(ctx.destination);
+      osc.start();
+      const buf = await ctx.startRendering();
+      const d = buf.getChannelData(0);
+      let sum = 0;
+      let peak = 0;
+      let finite = true;
+      for (let i = 0; i < d.length; i++) {
+        if (!Number.isFinite(d[i])) finite = false;
+        sum += d[i] * d[i];
+        peak = Math.max(peak, Math.abs(d[i]));
+      }
+      res.push({ name: v.name, rms: Math.sqrt(sum / d.length), peak, finite });
+    }
+    return res;
+  });
+  const bad = voices.filter((v) => !v.finite || v.rms < 0.01 || v.peak > 3);
+  check(`all ${voices.length} built-in voices produce clean, stable audio`, bad.length === 0,
+    bad.map((v) => `${v.name}: rms ${v.rms.toFixed(3)} peak ${v.peak.toFixed(2)}`).join(', '));
+}
+
+async function studioTests(browser, base, wav) {
+  console.log('\nStudio (web page mode)');
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  watchErrors(page, 'studio', errors);
+  await page.goto(`${base}/extension/studio/studio.html`);
+  await page.waitForSelector('.voice');
+  await engineTests(page);
+
+  console.log('\nStudio');
+  const voiceCount = await page.locator('.voice').count();
+  check('voice grid shows every built-in voice', voiceCount === 21, `${voiceCount} voices`);
+
+  await page.click('#startBtn');
+  await page.waitForFunction(() => window.EBVC.studio.live.running, null, { timeout: 8000 });
+  check('Start opens the mic and goes live', true);
+  let maxOut = 0;
+  for (let i = 0; i < 30; i++) {
+    maxOut = Math.max(maxOut, await page.evaluate(() => window.EBVC.studio.live.engine.level('out')));
+    await sleep(70);
+  }
+  check('processed audio comes out of the engine', maxOut > 0.1, `meter ${maxOut.toFixed(2)}`);
+  check('status shows Live', (await page.textContent('#statusText')) === 'Live');
+
+  await page.locator('.voice:has(.name:text-is("Robot")) .pick').click();
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.chain.voice.robot === 0.8, null, { timeout: 3000 });
+  check('clicking a voice applies it live', true);
+  check('selected voice is highlighted', (await page.textContent('.voice.active .name')).startsWith('Robot'));
+
+  await page.click('label:has(#enabled)');
+  await page.waitForFunction(() => document.getElementById('enabled').checked === false);
+  await sleep(150);
+  const fxOff = await page.evaluate(() => window.EBVC.studio.live.engine.fxOn.gain.value);
+  check('power switch bypasses the effect', fxOff < 0.05, `fx gain ${fxOff.toFixed(2)}`);
+  await page.click('label:has(#enabled)');
+
+  await page.setInputFiles('#soundFile', wav);
+  await page.waitForSelector('.pad[data-id]', { timeout: 5000 });
+  check('adding a sound file creates a pad', (await page.locator('.pad[data-id]').count()) === 1);
+  await page.click('.pad[data-id] .hit');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1, null, { timeout: 3000 });
+  check('pressing a pad plays it into the mix', true);
+  await page.click('#stopAllBtn');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 0, null, { timeout: 3000 });
+  check('Stop all stops sounds', true);
+
+  await page.click('.pad[data-id] .more');
+  await page.fill('#soundName', 'Air horn');
+  await page.focus('#soundKey');
+  await page.keyboard.press('h');
+  await page.click('#soundForm button[type="submit"]');
+  await page.waitForFunction(() => document.querySelector('.pad[data-id] .hit').textContent === 'Air horn');
+  check('sound can be renamed and given a key', (await page.textContent('.pad[data-id] .key')) === 'h');
+  await page.keyboard.press('h');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.playing.size === 1, null, { timeout: 3000 });
+  check('pressing the key plays the sound', true);
+
+  await page.click('#newVoiceBtn');
+  await page.fill('#voiceName', 'Test Goblin');
+  await page.evaluate(() => {
+    const s = document.getElementById('p_pitch');
+    s.value = 6;
+    s.dispatchEvent(new Event('input'));
+  });
+  const preview = await page.evaluate(() => window.EBVC.studio.live.engine.chain.voice.pitch);
+  check('voice editor previews changes live', preview === 6, `pitch ${preview}`);
+  await page.click('#saveVoiceBtn');
+  await page.waitForFunction(() => document.querySelector('.voice.active .name')?.textContent.startsWith('Test Goblin'));
+  check('saving creates a custom voice and selects it', true);
+
+  const code = await page.evaluate(() => {
+    return window.EBVC.studio.shareCode({ ...window.EBVC.VOICE_DEFAULTS, name: 'Shared Bot', robot: 0.6, pitch: -3 });
+  });
+  check('share code is generated', code.startsWith('EBVC1:'));
+  await page.evaluate((c) => window.EBVC.studio.importVoices(c), code);
+  await page.waitForFunction(() => document.querySelector('.voice.active .name')?.textContent.startsWith('Shared Bot'));
+  check('share code imports as a new voice', (await page.locator('.voice').count()) === 23);
+  await page.evaluate((c) => window.EBVC.studio.importVoices(`junk ${c.slice(0, 10)}`), code);
+  check('bad share codes are rejected gracefully', (await page.locator('.voice').count()) === 23);
+
+  if (SHOTS) {
+    await page.evaluate(() => window.EBVC.studio.stop());
+    await sleep(400);
+    await page.screenshot({ path: path.join(SHOTS, 'studio-light.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await sleep(400);
+    await page.screenshot({ path: path.join(SHOTS, 'studio-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.click('.voice:has(.name:text-is("Demon")) .edit', { force: true });
+    await page.screenshot({ path: path.join(SHOTS, 'editor.png') });
+    await page.keyboard.press('Escape');
+    await page.click('#setupBtn');
+    await page.screenshot({ path: path.join(SHOTS, 'setup.png') });
+  }
+  check('no errors in the Studio', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+async function extensionTests(base, wav) {
+  console.log('\nExtension (website mode)');
+  const errors = [];
+  const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ebvc-profile-'));
+  const ctx = await chromium.launchPersistentContext(userDir, {
+    headless: false,
+    viewport: { width: 1200, height: 860 },
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, ...MEDIA_ARGS],
+  });
+  let [sw] = ctx.serviceWorkers();
+  if (!sw) sw = await ctx.waitForEvent('serviceworker', { timeout: 10000 });
+  const id = new URL(sw.url()).host;
+  check('extension loads (background service worker running)', !!id);
+
+  await sleep(800);
+  const welcome = ctx.pages().find((p) => p.url().includes('/studio/studio.html'));
+  check('first install opens the Studio with the setup guide', !!welcome);
+
+  const call = await ctx.newPage();
+  watchErrors(call, 'call page', errors);
+  await call.goto(`${base}/tests/fixtures/call.html`);
+  const info = await call.evaluate(() => window.startCall());
+  const sessions = () => call.evaluate(() => (window.EBVC && window.EBVC.__sessions ? window.EBVC.__sessions.size : -1));
+  check('website mode takes over the page\'s mic', (await sessions()) === 1);
+  check('the site still sees the real mic name/settings', !!info.label && !!info.settings.deviceId, info.label);
+  let maxLevel = 0;
+  for (let i = 0; i < 30; i++) {
+    maxLevel = Math.max(maxLevel, await call.evaluate(() => window.callLevel()));
+    await sleep(70);
+  }
+  check('the site receives processed audio', maxLevel > 0.005, `rms ${maxLevel.toFixed(3)}`);
+
+  const popup = await ctx.newPage();
+  watchErrors(popup, 'popup', errors);
+  await popup.goto(`chrome-extension://${id}/popup/popup.html`);
+  await popup.waitForSelector('.chip');
+  await popup.click('.chip:has-text("Chipmunk")');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.chain.voice.pitch === 9, null, { timeout: 4000 });
+  check('picking a voice in the popup changes the call instantly', true);
+
+  // Add a sound in the extension's Studio, play it from the popup, hear it in the call.
+  const studio = await ctx.newPage();
+  watchErrors(studio, 'extension studio', errors);
+  await studio.goto(`chrome-extension://${id}/studio/studio.html`);
+  await studio.waitForSelector('.voice');
+  await studio.setInputFiles('#soundFile', wav);
+  await studio.waitForSelector('.pad[data-id]');
+  await popup.reload();
+  await popup.waitForSelector('#pads button');
+  await popup.click('#pads button');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.playing.size === 1, null, { timeout: 5000 });
+  check('soundboard (from the popup) plays into the call', true);
+  await popup.click('#stopBtn');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.playing.size === 0, null, { timeout: 4000 });
+  check('Stop in the popup stops it in the call', true);
+
+  if (SHOTS) {
+    await popup.setViewportSize({ width: 340, height: 520 });
+    await popup.screenshot({ path: path.join(SHOTS, 'popup.png') });
+  }
+
+  await call.evaluate(() => window.endCall());
+  await sleep(200);
+  check('hanging up releases the real mic', (await sessions()) === 0);
+
+  await popup.evaluate(() => window.EBVC.updateSettings({ websiteMode: false }));
+  await call.evaluate(() => window.startCall());
+  check('website mode off leaves the mic untouched', (await sessions()) === 0);
+  await call.evaluate(() => window.endCall());
+
+  check('no errors in extension pages', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+(async () => {
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const wav = path.join(os.tmpdir(), 'ebvc-test-sound.wav');
+  writeTestWav(wav);
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+
+  const browser = await chromium.launch({ args: MEDIA_ARGS });
+  try {
+    await studioTests(browser, base, wav);
+  } finally {
+    await browser.close();
+  }
+  if (process.env.SKIP_EXTENSION !== '1') await extensionTests(base, wav);
+
+  server.close();
+  console.log(failures ? `\n${failures} check(s) failed.` : '\nAll checks passed.');
+  process.exit(failures ? 1 : 0);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

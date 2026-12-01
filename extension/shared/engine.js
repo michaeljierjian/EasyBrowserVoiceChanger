@@ -1,0 +1,471 @@
+/*
+ * Easy Browser Voice Changer — audio engine.
+ *
+ * Built only from native Web Audio nodes (no AudioWorklet, no WASM). That keeps it
+ * light on CPU, low-latency, and lets the exact same code run inside any website
+ * (worklets can be blocked by a site's Content-Security-Policy; native nodes can't).
+ *
+ * Signal flow:
+ *   mic ─► voice chain (pitch → robot → metal → grit → tone → wobble → echo/reverb) ─┐
+ *   mic ─► dry (when the effect is switched off) ──────────────────────────────────────┤► voice vol ─┐
+ *   music ─► music vol ──────────────────────────────────────────────────────────────────────────────┤► limiter ─► output stream
+ *   soundboard ─► sounds vol ────────────────────────────────────────────────────────────────────────┘
+ *   (+ an optional "monitor" mix to your own speakers/headphones)
+ */
+(() => {
+  'use strict';
+  const E = (globalThis.EBVC = globalThis.EBVC || {});
+  if (E.Engine) return;
+
+  const SMOOTH = 0.025; // seconds, for click-free parameter changes
+
+  const ramp = (ctx, param, value) => {
+    param.cancelScheduledValues(ctx.currentTime);
+    param.setTargetAtTime(value, ctx.currentTime, SMOOTH);
+  };
+  const makeGain = (ctx, value = 1) => {
+    const g = ctx.createGain();
+    g.gain.value = value;
+    return g;
+  };
+
+  /**
+   * Delay-line pitch shifter: two delay lines whose delay time sweeps like a sawtooth
+   * (changing delay = changing playback speed = changing pitch), crossfaded so the
+   * jump at the end of each sweep is never heard. Runs entirely on native nodes.
+   */
+  function createPitchShifter(ctx) {
+    const CYCLE = 0.1; // seconds per sweep
+    const BASE = 0.004; // minimum delay
+    const len = Math.max(128, Math.round(CYCLE * ctx.sampleRate));
+    const saw = ctx.createBuffer(1, len, ctx.sampleRate);
+    const win = ctx.createBuffer(1, len, ctx.sampleRate);
+    const sawData = saw.getChannelData(0);
+    const winData = win.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const phase = i / len;
+      sawData[i] = phase;
+      winData[i] = Math.sin(Math.PI * phase) ** 2; // two of these, half a cycle apart, sum to 1
+    }
+    const cycle = len / ctx.sampleRate;
+
+    const input = makeGain(ctx);
+    const output = makeGain(ctx);
+    const sources = [];
+    const lines = [0, 0.5].map((offset) => {
+      const delay = ctx.createDelay(1);
+      delay.delayTime.value = BASE;
+      const mod = ctx.createBufferSource();
+      mod.buffer = saw;
+      mod.loop = true;
+      const depth = makeGain(ctx, 0);
+      const fade = ctx.createBufferSource();
+      fade.buffer = win;
+      fade.loop = true;
+      const vca = makeGain(ctx, 0);
+      mod.connect(depth).connect(delay.delayTime);
+      fade.connect(vca.gain);
+      input.connect(delay).connect(vca).connect(output);
+      sources.push([mod, offset * cycle], [fade, offset * cycle]);
+      return { delay, depth };
+    });
+    const t0 = ctx.currentTime + 0.02;
+    for (const [src, off] of sources) src.start(t0, off);
+
+    return {
+      input,
+      output,
+      setSemitones(st) {
+        const ratio = Math.pow(2, st / 12);
+        const sweep = Math.abs(ratio - 1) * cycle;
+        const up = ratio > 1;
+        for (const l of lines) {
+          // Pitch up: delay shrinks over each cycle. Pitch down: delay grows.
+          ramp(ctx, l.delay.delayTime, up ? BASE + sweep : BASE);
+          ramp(ctx, l.depth.gain, up ? -sweep : sweep);
+        }
+      },
+      dispose() {
+        for (const [src] of sources) {
+          try { src.stop(); } catch (_) { /* already stopped */ }
+        }
+        input.disconnect();
+        output.disconnect();
+      },
+    };
+  }
+
+  function makeImpulse(ctx, seconds) {
+    const rate = ctx.sampleRate;
+    const length = Math.max(1, Math.floor(rate * seconds));
+    const buffer = ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp((-6.9 * i) / length); // -60 dB at the end
+      }
+    }
+    return buffer;
+  }
+
+  function makeDriveCurve(amount) {
+    const drive = 1 + amount * 24;
+    const n = 2048;
+    const curve = new Float32Array(n);
+    const norm = 0.3 / Math.tanh(drive * 0.3); // keep typical speech peaks at roughly the same level
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      curve[i] = Math.tanh(drive * x) * norm;
+    }
+    return curve;
+  }
+
+  /** The voice effect itself. `set(voice)` can be called any time; changes glide smoothly. */
+  function createVoiceChain(ctx) {
+    const nyquist = ctx.sampleRate / 2 - 100;
+    const input = makeGain(ctx);
+    const output = makeGain(ctx);
+    const oscillators = [];
+
+    // 1. Pitch (fully bypassed at 0 so the natural voice stays untouched)
+    const shifter = createPitchShifter(ctx);
+    const pitchDry = makeGain(ctx, 1);
+    const pitchWet = makeGain(ctx, 0);
+    const afterPitch = makeGain(ctx);
+    input.connect(pitchDry).connect(afterPitch);
+    input.connect(shifter.input);
+    shifter.output.connect(pitchWet).connect(afterPitch);
+
+    // 2. Robot (ring modulator)
+    const ringDry = makeGain(ctx, 1);
+    const ringMul = makeGain(ctx, 0);
+    const ringWet = makeGain(ctx, 0);
+    const ringOsc = ctx.createOscillator();
+    ringOsc.frequency.value = 60;
+    ringOsc.connect(ringMul.gain);
+    oscillators.push(ringOsc);
+    const afterRing = makeGain(ctx);
+    afterPitch.connect(ringDry).connect(afterRing);
+    afterPitch.connect(ringMul).connect(ringWet).connect(afterRing);
+
+    // 3. Metallic (feedback comb filter)
+    const combDry = makeGain(ctx, 1);
+    const comb = ctx.createDelay(0.1);
+    comb.delayTime.value = 1 / 110;
+    const combFeedback = makeGain(ctx, 0);
+    const combWet = makeGain(ctx, 0);
+    const afterMetal = makeGain(ctx);
+    afterRing.connect(combDry).connect(afterMetal);
+    afterRing.connect(comb);
+    comb.connect(combFeedback).connect(comb);
+    comb.connect(combWet).connect(afterMetal);
+
+    // 4. Grit (soft-clip distortion)
+    const shaper = ctx.createWaveShaper();
+    shaper.oversample = '2x';
+    afterMetal.connect(shaper);
+
+    // 5. Tone
+    const biquad = (type, freq, q) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      if (q) f.Q.value = q;
+      return f;
+    };
+    const lowCut = biquad('highpass', 20, 0.8);
+    const highCut = biquad('lowpass', nyquist, 0.8);
+    const bass = biquad('lowshelf', 250);
+    const treble = biquad('highshelf', 3500);
+    shaper.connect(lowCut).connect(highCut).connect(bass).connect(treble);
+
+    // 6. Wobble (two-voice chorus)
+    const chorusDry = makeGain(ctx, 1);
+    const chorusWet = makeGain(ctx, 0);
+    const afterChorus = makeGain(ctx);
+    treble.connect(chorusDry).connect(afterChorus);
+    for (const [base, rate, depth] of [[0.018, 0.9, 0.0025], [0.026, 0.55, 0.0035]]) {
+      const d = ctx.createDelay(0.1);
+      d.delayTime.value = base;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = rate;
+      const lfoDepth = makeGain(ctx, depth);
+      lfo.connect(lfoDepth).connect(d.delayTime);
+      oscillators.push(lfo);
+      treble.connect(d).connect(chorusWet);
+    }
+    chorusWet.connect(afterChorus);
+
+    // 7. Space: echo + reverb as parallel sends
+    afterChorus.connect(output);
+    const echoSend = makeGain(ctx, 0);
+    const echoDelay = ctx.createDelay(1.5);
+    echoDelay.delayTime.value = 0.25;
+    const echoFeedback = makeGain(ctx, 0.35);
+    const echoTone = biquad('lowpass', 4500, 0.5);
+    afterChorus.connect(echoSend).connect(echoDelay);
+    echoDelay.connect(echoTone).connect(echoFeedback).connect(echoDelay);
+    echoDelay.connect(output);
+
+    const reverbSend = makeGain(ctx, 0);
+    const convolver = ctx.createConvolver();
+    afterChorus.connect(reverbSend);
+    convolver.connect(output);
+    let reverbSize = 0;
+    let reverbConnected = false;
+
+    for (const o of oscillators) o.start();
+
+    let current = null;
+    return {
+      input,
+      output,
+      get voice() { return current; },
+      set(voiceIn) {
+        const v = { ...E.VOICE_DEFAULTS, ...voiceIn };
+        current = v;
+
+        const pitchOn = Math.abs(v.pitch) >= 0.01;
+        shifter.setSemitones(pitchOn ? v.pitch : 0);
+        ramp(ctx, pitchWet.gain, pitchOn ? 1 : 0);
+        ramp(ctx, pitchDry.gain, pitchOn ? 0 : 1);
+
+        ramp(ctx, ringOsc.frequency, v.robotFreq);
+        ramp(ctx, ringDry.gain, 1 - v.robot);
+        ramp(ctx, ringWet.gain, v.robot * 1.6);
+
+        ramp(ctx, combFeedback.gain, v.metal);
+        ramp(ctx, combWet.gain, v.metal > 0 ? (1 - v.metal) * 1.4 : 0);
+        ramp(ctx, combDry.gain, 1 - v.metal * 0.6);
+
+        shaper.curve = v.distortion > 0.005 ? makeDriveCurve(v.distortion) : null;
+
+        ramp(ctx, lowCut.frequency, Math.min(v.lowCut, nyquist));
+        ramp(ctx, highCut.frequency, Math.min(v.highCut, nyquist));
+        ramp(ctx, bass.gain, v.bass);
+        ramp(ctx, treble.gain, v.treble);
+
+        ramp(ctx, chorusWet.gain, v.chorus * 0.6);
+        ramp(ctx, chorusDry.gain, 1 - v.chorus * 0.3);
+
+        ramp(ctx, echoSend.gain, v.echo);
+        ramp(ctx, echoDelay.delayTime, v.echoTime);
+        ramp(ctx, echoFeedback.gain, v.echoFeedback);
+
+        const wantReverb = v.reverb > 0.005;
+        if (wantReverb) {
+          const size = Math.round(v.reverbSize * 10) / 10;
+          if (size !== reverbSize) {
+            convolver.buffer = makeImpulse(ctx, size);
+            reverbSize = size;
+          }
+          if (!reverbConnected) {
+            reverbSend.connect(convolver);
+            reverbConnected = true;
+          }
+        } else if (reverbConnected) {
+          reverbSend.disconnect(); // saves CPU when no reverb
+          reverbConnected = false;
+        }
+        ramp(ctx, reverbSend.gain, v.reverb * 0.8);
+
+        ramp(ctx, output.gain, E.dbToGain(v.gain));
+      },
+      dispose() {
+        shifter.dispose();
+        for (const o of oscillators) {
+          try { o.stop(); } catch (_) { /* already stopped */ }
+        }
+        input.disconnect();
+        output.disconnect();
+      },
+    };
+  }
+
+  /* Decoded soundboard sounds, cached per AudioContext. */
+  const soundCaches = new WeakMap();
+  E.decodeSound = (ctx, key, arrayBuffer) => {
+    let cache = soundCaches.get(ctx);
+    if (!cache) soundCaches.set(ctx, (cache = new Map()));
+    if (!cache.has(key)) {
+      const p = ctx.decodeAudioData(arrayBuffer).catch((err) => {
+        cache.delete(key);
+        throw err;
+      });
+      cache.set(key, p);
+    }
+    return cache.get(key);
+  };
+  E.cachedSound = (ctx, key) => soundCaches.get(ctx)?.get(key) || null;
+  E.forgetSound = (ctx, key) => soundCaches.get(ctx)?.delete(key);
+
+  E.createContext = () => {
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+    return new AC({ latencyHint: 'interactive' });
+  };
+
+  /** One live voice changer: mic in, processed stream out (+ music, soundboard, monitor). */
+  class Engine {
+    constructor(ctx) {
+      this.ctx = ctx;
+      this.onsound = null; // (key, isPlaying) => void
+      this.playing = new Map();
+      this.micSource = null;
+      this.musicSource = null;
+
+      this.chain = createVoiceChain(ctx);
+      this.micIn = makeGain(ctx);
+      this.fxOn = makeGain(ctx, 1);
+      this.fxOff = makeGain(ctx, 0);
+      this.voiceVol = makeGain(ctx, 1);
+      this.musicVol = makeGain(ctx, 0.5);
+      this.soundVol = makeGain(ctx, 0.8);
+      this.master = makeGain(ctx, 1);
+      this.limiter = ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -6;
+      this.limiter.knee.value = 6;
+      this.limiter.ratio.value = 12;
+      this.limiter.attack.value = 0.003;
+      this.limiter.release.value = 0.2;
+      this.dest = ctx.createMediaStreamDestination();
+
+      this.micIn.connect(this.chain.input);
+      this.chain.output.connect(this.fxOn).connect(this.voiceVol);
+      this.micIn.connect(this.fxOff).connect(this.voiceVol);
+      this.voiceVol.connect(this.master);
+      this.musicVol.connect(this.master);
+      this.soundVol.connect(this.master);
+      this.master.connect(this.limiter).connect(this.dest);
+
+      // Monitor = what you hear yourself.
+      this.selfSend = makeGain(ctx, 0);
+      this.fxSend = makeGain(ctx, 1);
+      this.monitor = makeGain(ctx, 0.8);
+      this.voiceVol.connect(this.selfSend).connect(this.monitor);
+      this.musicVol.connect(this.fxSend);
+      this.soundVol.connect(this.fxSend);
+      this.fxSend.connect(this.monitor);
+      this.monitorOn = false;
+
+      this.inMeter = ctx.createAnalyser();
+      this.inMeter.fftSize = 1024;
+      this.outMeter = ctx.createAnalyser();
+      this.outMeter.fftSize = 1024;
+      this.micIn.connect(this.inMeter);
+      this.limiter.connect(this.outMeter);
+      this._meterBuf = new Float32Array(1024);
+
+      this.chain.set(E.VOICE_DEFAULTS);
+    }
+
+    /** The processed audio, ready to hand to a call or a virtual cable. */
+    get stream() { return this.dest.stream; }
+
+    setMic(stream) {
+      if (this.micSource) this.micSource.disconnect();
+      this.micSource = null;
+      if (stream && stream.getAudioTracks().length) {
+        this.micSource = this.ctx.createMediaStreamSource(stream);
+        this.micSource.connect(this.micIn);
+      }
+    }
+
+    setMusic(stream) {
+      if (this.musicSource) this.musicSource.disconnect();
+      this.musicSource = null;
+      if (stream && stream.getAudioTracks().length) {
+        this.musicSource = this.ctx.createMediaStreamSource(stream);
+        this.musicSource.connect(this.musicVol);
+      }
+    }
+
+    setVoice(voice) { this.chain.set(voice); }
+
+    setEnabled(on) {
+      ramp(this.ctx, this.fxOn.gain, on ? 1 : 0);
+      ramp(this.ctx, this.fxOff.gain, on ? 0 : 1);
+    }
+
+    setMonitor(on) {
+      if (on === this.monitorOn) return;
+      this.monitorOn = on;
+      if (on) this.monitor.connect(this.ctx.destination);
+      else this.monitor.disconnect();
+    }
+
+    /** Apply the shared settings object (+ the resolved voice). */
+    apply(settings, voice) {
+      const s = { ...E.DEFAULT_SETTINGS, ...settings };
+      this.setEnabled(!!s.enabled);
+      if (voice) this.setVoice(voice);
+      ramp(this.ctx, this.voiceVol.gain, s.voiceVolume);
+      ramp(this.ctx, this.musicVol.gain, s.musicVolume);
+      ramp(this.ctx, this.soundVol.gain, s.soundVolume);
+      ramp(this.ctx, this.selfSend.gain, s.hearSelf ? 1 : 0);
+      ramp(this.ctx, this.fxSend.gain, s.hearSounds ? 1 : 0);
+      ramp(this.ctx, this.monitor.gain, s.monitorVolume);
+    }
+
+    playSound(key, buffer, volume = 1) {
+      this.stopSound(key);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      const g = makeGain(this.ctx, volume);
+      src.connect(g).connect(this.soundVol);
+      const entry = { src, gain: g, startedAt: this.ctx.currentTime, duration: buffer.duration };
+      src.onended = () => {
+        g.disconnect();
+        if (this.playing.get(key) === entry) {
+          this.playing.delete(key);
+          this.onsound?.(key, false);
+        }
+      };
+      this.playing.set(key, entry);
+      src.start();
+      this.onsound?.(key, true);
+    }
+
+    stopSound(key) {
+      const entry = this.playing.get(key);
+      if (!entry) return;
+      this.playing.delete(key);
+      try { entry.src.stop(); } catch (_) { /* not started */ }
+      this.onsound?.(key, false);
+    }
+
+    stopSounds() {
+      for (const key of [...this.playing.keys()]) this.stopSound(key);
+    }
+
+    /** 0..1 progress of a playing sound, or -1. */
+    soundProgress(key) {
+      const e = this.playing.get(key);
+      if (!e) return -1;
+      return Math.min(1, (this.ctx.currentTime - e.startedAt) / e.duration);
+    }
+
+    /** Rough loudness 0..1 for meters. which = 'in' | 'out' */
+    level(which = 'out') {
+      const a = which === 'in' ? this.inMeter : this.outMeter;
+      a.getFloatTimeDomainData(this._meterBuf);
+      let sum = 0;
+      for (let i = 0; i < this._meterBuf.length; i++) sum += this._meterBuf[i] ** 2;
+      const rms = Math.sqrt(sum / this._meterBuf.length);
+      return Math.min(1, Math.max(0, (20 * Math.log10(rms + 1e-8) + 60) / 60)); // -60 dB..0 dB
+    }
+
+    dispose() {
+      this.stopSounds();
+      this.setMic(null);
+      this.setMusic(null);
+      this.setMonitor(false);
+      this.chain.dispose();
+      this.master.disconnect();
+      this.limiter.disconnect();
+      this.dest.stream.getTracks().forEach((t) => t.stop());
+    }
+  }
+
+  E.Engine = Engine;
+  E.createVoiceChain = createVoiceChain;
+})();
