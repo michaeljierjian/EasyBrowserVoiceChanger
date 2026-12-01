@@ -433,6 +433,21 @@ async function updateTests(browser, base) {
     const visible = await g.locator('.os').evaluateAll((els) => els.map((e) => e.offsetParent !== null && e.getBoundingClientRect().height > 0));
     check('all three systems\' setup steps are on the page (no tabs to press)', visible.length === 3 && visible.every(Boolean) && !(await g.locator('#osTabs').count()));
     check('your own system is marked', (await g.locator('.os.mine').count()) === 1 && (await g.locator('.os.mine .yours').isVisible()));
+    await g.evaluate(() => document.querySelector('#music').scrollIntoView());
+    await sleep(300);
+    check('the side menu highlights the section you\'re reading', (await g.textContent('.toc a.active')) === 'Music');
+    await g.evaluate(() => document.querySelector('#mic-linux').scrollIntoView());
+    await sleep(300);
+    check('…including the system boxes (and their parent section)',
+      (await g.textContent('.toc a.active')) === 'Linux' && (await g.textContent('.toc a.parent')) === 'Set up the virtual mic');
+    await g.setViewportSize({ width: 390, height: 800 });
+    await g.evaluate(() => document.querySelector('#soundboard').scrollIntoView());
+    await sleep(300);
+    check('on phones, a "You\'re on" menu shows the current section',
+      (await g.isVisible('#where')) && (await g.inputValue('#tocSelect')) === '#soundboard');
+    if (SHOTS) await g.screenshot({ path: path.join(SHOTS, 'guide-phone.png') });
+    await g.setViewportSize({ width: 1280, height: 900 });
+    await g.evaluate(() => window.scrollTo(0, 0));
     const studioHref = await g.getAttribute('.hero .btn.primary', 'href');
     check('the How to use page links back to the voice changer', new URL(studioHref, g.url()).pathname.endsWith('/extension/studio/studio.html'));
     if (SHOTS) {

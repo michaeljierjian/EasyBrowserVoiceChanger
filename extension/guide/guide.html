@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="ebvc-version" content="1.3.1">
+  <meta name="ebvc-version" content="1.3.2">
   <title>How to use · Easy Browser Voice Changer</title>
   <meta name="description" content="How to use Easy Browser Voice Changer: a free voice changer, soundboard and music mixer for Discord and any game you play. Step-by-step setup for Windows, macOS and Linux.">
   <meta name="theme-color" content="#5b5bd6">
@@ -16,18 +16,23 @@
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="../icons/icon-32.png?v=1.3.1">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.3.1">
-  <link rel="stylesheet" href="guide.css?v=1.3.1">
+  <link rel="icon" href="../icons/icon-32.png?v=1.3.2">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.3.2">
+  <link rel="stylesheet" href="guide.css?v=1.3.2">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="../studio/studio.html">
-      <img src="../icons/icon-32.png?v=1.3.1" alt="" width="22" height="22">
+      <img src="../icons/icon-32.png?v=1.3.2" alt="" width="22" height="22">
       <span>Voice Changer</span>
     </a>
     <a class="btn primary sm" href="../studio/studio.html">Open the voice changer</a>
   </header>
+
+  <div class="where" id="where">
+    <label for="tocSelect">You're on</label>
+    <select id="tocSelect" aria-label="Jump to section"></select>
+  </div>
 
   <div class="page">
     <nav class="toc" aria-label="On this page">
@@ -223,7 +228,7 @@ bash setup-linux.sh install</pre></div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="../studio/update.js?v=1.3.1"></script>
-  <script src="guide.js?v=1.3.1"></script>
+  <script src="../studio/update.js?v=1.3.2"></script>
+  <script src="guide.js?v=1.3.2"></script>
 </body>
 </html>

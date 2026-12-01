@@ -1,0 +1,1 @@
+Free and open source · [Open the voice changer](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html) · [How to use (website)](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/guide/guide.html) · [Project page](https://github.com/michaeljierjian/EasyBrowserVoiceChanger)

@@ -1,0 +1,12 @@
+**[Open the voice changer](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html)**
+
+- [[Home]]
+- [[Quick Start]]
+- [[Virtual Mic Setup]]
+- [[Voices]]
+- [[Soundboard]]
+- [[Sounds from YouTube]]
+- [[Music]]
+- [[Browser Extension]]
+- [[Troubleshooting]]
+- [[Privacy]]
