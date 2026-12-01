@@ -124,7 +124,7 @@ The voice changer opens with a setup guide the first time.
 - **Linux:** send Spotify to **VoiceChanger Music** with `bash setup-linux.sh spotify` (or with pavucontrol), then set **Music** to **VoiceChanger Music In**.
 - **Windows (any browser):** install VB-CABLE A+B and set Spotify's output to **CABLE-A Input** in Windows' Volume mixer. Then set **Music** to **CABLE-A Output**.
 
-Turn on **Hear sounds & music** to hear it yourself. If the music sounds choppy on the call, turn off noise suppression in Discord or your call app.
+Turn on **Hear sounds & music** to hear it yourself, and turn off **Send music to the call** to keep listening without your friends hearing it. If the music sounds choppy on the call, turn off noise suppression in Discord or your call app.
 
 ### Custom voices and sharing
 - **Autotune:** try the **Hard Tune** or **Pop Star** voices, or add autotune to any voice in the editor. **Autotune** sets the strength (100% = instant, robotic snap; lower = more natural). **Tune key** and **Tune scale** pick which notes it snaps to; **Chromatic** works with anything.

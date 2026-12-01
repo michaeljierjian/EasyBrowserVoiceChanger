@@ -158,6 +158,7 @@
     const m = e.data;
     if (!m || m.ebvc !== 'to-page') return;
     if (m.type === 'state') {
+      if (m.workletUrl && !E.PITCH_WORKLET_URL) E.PITCH_WORKLET_URL = m.workletUrl;
       const settings = { ...E.DEFAULT_SETTINGS, ...m.settings };
       state = { settings, voice: E.findVoice(settings.voiceId, m.customVoice ? [E.normalizeVoice(m.customVoice)] : []) };
       waiters.splice(0).forEach((r) => r(state));
@@ -185,6 +186,8 @@
     if (!track || E.isVirtualDevice(track.label)) return stream; // already a voice-changed mic
     const st = await getState();
     if (!st || !st.settings.websiteMode) return stream;
+    // Smooth pitch shifter if this site allows it (some block worklets); otherwise the built-in one.
+    await Promise.race([E.loadPitchWorklet(getCtx()), new Promise((r) => setTimeout(r, 1500))]);
     const session = createSession(track);
     return new MediaStream([session.out, ...stream.getVideoTracks()]);
   }

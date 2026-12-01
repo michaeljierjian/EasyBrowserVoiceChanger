@@ -349,7 +349,7 @@
     }
   }
 
-  const TOGGLES = ['enabled', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
+  const TOGGLES = ['enabled', 'musicToCall', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
 
   /** Theme, animations and compact view. */
   function applyAppearance() {
@@ -540,6 +540,7 @@
     try {
       const ctx = E.createContext();
       await ctx.resume();
+      await E.loadPitchWorklet(ctx); // smooth pitch shifter (falls back to the built-in one if unavailable)
       const engine = new E.Engine(ctx);
       engine.onsound = (id, playing) => {
         const pad = document.querySelector(`.pad[data-id="${CSS.escape(id)}"]`);
@@ -2087,6 +2088,11 @@
         }
       });
     }
+  }
+
+  {
+    const meta = document.querySelector('meta[name="ebvc-version"]');
+    E.PITCH_WORKLET_URL = `../shared/pitch-worklet.js?v=${meta ? meta.content : '1'}`;
   }
 
   async function init() {

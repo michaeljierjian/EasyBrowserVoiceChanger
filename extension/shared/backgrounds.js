@@ -257,6 +257,7 @@
     const left = buffer.getChannelData(0);
     const right = buffer.getChannelData(1);
     let peak = 0;
+    let energy = 0;
     for (let i = 0; i < n; i++) {
       let v = raw[i];
       if (i < xf) {
@@ -265,9 +266,12 @@
       }
       if (!Number.isFinite(v)) v = 0;
       left[i] = v;
+      energy += v * v;
       if (Math.abs(v) > peak) peak = Math.abs(v);
     }
-    const norm = peak > 0 ? 0.6 / peak : 1;
+    // Ambience should sit well under a voice: normalise by average loudness (not peaks), capped so it never clips.
+    const rms = Math.sqrt(energy / n);
+    const norm = Math.min(peak > 0 ? 0.6 / peak : 1, rms > 0 ? 0.07 / rms : 1);
     const half = n >> 1; // the right channel is the same loop, half a loop later: wide stereo, still seamless
     for (let i = 0; i < n; i++) {
       left[i] *= norm;

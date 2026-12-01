@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ebvc-studio" content="1">
-  <meta name="ebvc-version" content="1.7.0">
+  <meta name="ebvc-version" content="1.7.1">
   <title>Voice Changer Studio · Easy Browser Voice Changer</title>
   <meta name="description" content="Free voice changer, soundboard and music mixer that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus autotune, make your own, and add sounds from files, videos or YouTube. No account needed, and your audio never leaves your computer.">
   <meta name="theme-color" content="#5b5bd6">
@@ -21,15 +21,15 @@
   <meta name="twitter:title" content="Easy Browser Voice Changer">
   <meta name="twitter:description" content="Free voice changer, soundboard and music mixer that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus autotune, make your own, and add sounds from files, videos or YouTube. No account needed, and your audio never leaves your computer.">
   <meta name="twitter:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=4">
-  <link rel="icon" href="../icons/icon-32.png?v=1.7.0">
-  <link rel="stylesheet" href="../shared/ui.css?v=1.7.0">
-  <link rel="stylesheet" href="studio.css?v=1.7.0">
+  <link rel="icon" href="../icons/icon-32.png?v=1.7.1">
+  <link rel="stylesheet" href="../shared/ui.css?v=1.7.1">
+  <link rel="stylesheet" href="studio.css?v=1.7.1">
 </head>
 <body>
   <div class="app">
     <nav class="rail" aria-label="Sections">
       <a class="brand" href="#top">
-        <img src="../icons/icon-32.png?v=1.7.0" alt="" width="26" height="26">
+        <img src="../icons/icon-32.png?v=1.7.1" alt="" width="26" height="26">
         <span>Voice Changer</span>
       </a>
       <div class="nav" id="nav">
@@ -143,6 +143,9 @@
           <select id="musicSource"></select>
         </div>
         <p class="hint" id="musicHint">Mix music (e.g. Spotify) into your mic. See Setup for how to route it.</p>
+        <div class="toggles">
+          <div class="row"><div><div>Send music to the call</div><div class="hint">Turn off to keep listening yourself without your friends hearing it.</div></div><label class="switch"><input type="checkbox" id="musicToCall"><span></span></label></div>
+        </div>
         </div>
       </section>
 
@@ -553,13 +556,13 @@ bash setup-linux.sh install</pre></div>
   <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="update.js?v=1.7.0"></script>
-  <script src="../shared/presets.js?v=1.7.0"></script>
-  <script src="../shared/store.js?v=1.7.0"></script>
-  <script src="../shared/backgrounds.js?v=1.7.0"></script>
-  <script src="../shared/engine.js?v=1.7.0"></script>
-  <script src="sfx.js?v=1.7.0"></script>
-  <script src="studio.js?v=1.7.0"></script>
-  <script src="fx.js?v=1.7.0"></script>
+  <script src="update.js?v=1.7.1"></script>
+  <script src="../shared/presets.js?v=1.7.1"></script>
+  <script src="../shared/store.js?v=1.7.1"></script>
+  <script src="../shared/backgrounds.js?v=1.7.1"></script>
+  <script src="../shared/engine.js?v=1.7.1"></script>
+  <script src="sfx.js?v=1.7.1"></script>
+  <script src="studio.js?v=1.7.1"></script>
+  <script src="fx.js?v=1.7.1"></script>
 </body>
 </html>

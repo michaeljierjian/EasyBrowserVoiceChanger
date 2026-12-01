@@ -196,6 +196,72 @@ async function engineTests(page) {
   });
   check('live: an off-key tone (450 Hz) is pulled onto A (440 Hz)', Math.abs(live.chromatic - 440) / 440 < 0.02, `${live.chromatic.toFixed(1)} Hz`);
   check('live: in C major, 470 Hz is pulled onto B (494 Hz)', Math.abs(live.major - 493.88) / 493.88 < 0.02, `${live.major.toFixed(1)} Hz`);
+  // The smooth (AudioWorklet) pitch shifter the Studio uses.
+  const wk = await page.evaluate(async () => {
+    const E = window.EBVC;
+    E.PITCH_WORKLET_URL = '../shared/pitch-worklet.js';
+    const peak = (data, sr) => {
+      let best = 0, bestF = 0;
+      for (let f = 80; f <= 1000; f += 1) {
+        const c = 2 * Math.cos((2 * Math.PI * f) / sr);
+        let s1 = 0, s2 = 0;
+        for (let i = 0; i < data.length; i++) { const s0 = data[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+        const p = s1 * s1 + s2 * s2 - c * s1 * s2;
+        if (p > best) { best = p; bestF = f; }
+      }
+      return bestF;
+    };
+    const out = {};
+    for (const st of [-12, -7, -3, 3, 7, 12]) {
+      const sr = 48000;
+      const ctx = new OfflineAudioContext(1, sr * 1.2, sr);
+      if (!(await E.loadPitchWorklet(ctx))) return { failed: true };
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 220;
+      const chain = E.createVoiceChain(ctx);
+      chain.set({ ...E.VOICE_DEFAULTS, pitch: st });
+      osc.connect(chain.input);
+      chain.output.connect(ctx.destination);
+      osc.start();
+      const buf = await ctx.startRendering();
+      out[st] = { f: peak(buf.getChannelData(0).subarray(sr * 0.4, sr * 1.1), sr), worklet: chain.usesWorklet };
+    }
+    return out;
+  });
+  check('smooth pitch shifter loads and is used', !wk.failed && Object.values(wk).every((x) => x.worklet));
+  for (const [st, x] of Object.entries(wk)) {
+    const want = 220 * Math.pow(2, Number(st) / 12);
+    check(`smooth shifter: ${st > 0 ? '+' : ''}${st} st → ${Math.round(want)} Hz`, Math.abs(x.f - want) / want < 0.03, `got ${x.f} Hz`);
+  }
+  const chop = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const measure = async (params) => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      await E.loadPitchWorklet(ctx);
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 223;
+      const vib = ctx.createOscillator(); vib.frequency.value = 5.5; const vd = ctx.createGain(); vd.gain.value = 3; vib.connect(vd).connect(osc.frequency);
+      const lp = ctx.createBiquadFilter(); lp.frequency.value = 2500;
+      const g = ctx.createGain(); g.gain.value = 0.3;
+      const chain = E.createVoiceChain(ctx); chain.set({ ...E.VOICE_DEFAULTS, ...params });
+      osc.connect(lp).connect(g).connect(chain.input);
+      const cap = []; const sp = ctx.createScriptProcessor(2048, 1, 1);
+      sp.onaudioprocess = (e) => cap.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      chain.output.connect(sp); sp.connect(ctx.destination);
+      osc.start(); vib.start();
+      await new Promise((r) => setTimeout(r, 3000));
+      chain.dispose(); ctx.close();
+      const all = new Float32Array(cap.length * 2048); cap.forEach((c, i) => all.set(c, i * 2048));
+      const sr = ctx.sampleRate; const seg = all.subarray(sr * 1, sr * 2.7);
+      const w = Math.floor(sr * 0.01); const env = [];
+      for (let i = 0; i + w <= seg.length; i += w) { let s2 = 0; for (let j = i; j < i + w; j++) s2 += seg[j] * seg[j]; env.push(Math.sqrt(s2 / w)); }
+      const mean = env.reduce((a, b) => a + b) / env.length;
+      return Math.sqrt(env.reduce((a, b) => a + (b - mean) ** 2, 0) / env.length) / mean;
+    };
+    return { clean: await measure({}), tuned: await measure({ autotune: 1 }) };
+  });
+  check('autotune is smooth (no extra choppiness over the clean voice)', chop.tuned - chop.clean < 0.02,
+    `volume stutter ${(chop.clean * 100).toFixed(1)}% clean → ${(chop.tuned * 100).toFixed(1)}% with autotune`);
   check('live: autotune works together with the pitch slider', Math.abs(live.withPitch - 293.66) / 293.66 < 0.02, `${live.withPitch.toFixed(1)} Hz (220 Hz +5.4 st → D)`);
 }
 
@@ -581,6 +647,16 @@ async function studioTests(browser, base, wav) {
   check('…and plays it back', true);
   await page.waitForFunction(() => document.getElementById('testVoiceBtn').textContent === 'Test my voice', null, { timeout: 10000 });
 
+  check('the Studio uses the smooth pitch shifter', await page.evaluate(() => window.EBVC.studio.live.engine.chain.usesWorklet));
+  await sleep(100);
+  const musicGain = await page.evaluate(() => window.EBVC.studio.live.engine.musicVol.gain.value);
+  check('music sits under your voice (quieter by default)', musicGain < 0.25, `music gain ${musicGain.toFixed(2)}`);
+  await page.click('label:has(#musicToCall)');
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.musicToCall.gain.value < 0.01);
+  check('"Send music to the call" off keeps music out of the call…', true);
+  check('…while you still hear it', await page.evaluate(() => window.EBVC.studio.live.engine.fxSend.gain.value > 0.5));
+  await page.click('label:has(#musicToCall)');
+
   // ---------- Backgrounds ----------
   console.log('\nBackgrounds');
   const bgs = await page.evaluate(() => {
@@ -598,7 +674,7 @@ async function studioTests(browser, base, wav) {
       return { id: b.id, ok, rms: Math.sqrt(sum / d.length), peak, secs: buf.duration, ms: performance.now() - t0, seam };
     });
   });
-  const badBg = bgs.filter((b) => !b.ok || b.rms < 0.02 || b.peak > 0.61 || b.secs < 7 || b.seam > 0.3);
+  const badBg = bgs.filter((b) => !b.ok || b.rms < 0.02 || b.rms > 0.08 || b.peak > 0.61 || b.secs < 7 || b.seam > 0.3);
   check(`all ${bgs.length} backgrounds generate clean, seamless loops`, badBg.length === 0, badBg.map((b) => `${b.id} rms ${b.rms.toFixed(3)} peak ${b.peak.toFixed(2)} seam ${b.seam.toFixed(2)}`).join(', '));
   check('…quickly', bgs.every((b) => b.ms < 1500), bgs.map((b) => `${b.id} ${Math.round(b.ms)}ms`).join(' '));
   await page.click('#bgGrid [data-bg="rain"]');
@@ -632,7 +708,7 @@ async function studioTests(browser, base, wav) {
   // ---------- Sound modes, categories ----------
   console.log('\nSoundboard extras');
   const editSound = async (name, fn) => {
-    await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: name }) }).locator('.act.edit').click({ force: true });
+    await page.locator('.pad[data-id]', { has: page.locator('.hit', { hasText: name }) }).locator('.act.edit').dispatchEvent('click');
     await page.waitForSelector('#soundDlg[open]');
     await fn();
     await page.click('#soundForm button[type="submit"]');

@@ -24,7 +24,9 @@
     sounds = st.sounds;
     const { micDeviceLabel, outputDeviceLabel, ...settings } = st.settings; // the page doesn't need these
     const customVoice = st.customVoices.find((v) => v.id === settings.voiceId) || null; // only the active one
-    post({ type: 'state', settings, customVoice });
+    let workletUrl = '';
+    try { workletUrl = E.ext.runtime.getURL('shared/pitch-worklet.js'); } catch (_) { /* extension reloaded */ }
+    post({ type: 'state', settings, customVoice, workletUrl });
   }
 
   async function handleCommand(cmd) {

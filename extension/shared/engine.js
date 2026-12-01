@@ -95,6 +95,38 @@
     };
   }
 
+  /*
+   * Smooth pitch shifter (AudioWorklet). The page sets E.PITCH_WORKLET_URL and calls
+   * E.loadPitchWorklet(ctx) before building engines; if worklets aren't allowed (some
+   * websites block them), voice chains fall back to the native shifter above.
+   */
+  E.loadPitchWorklet = (ctx) => {
+    if (!ctx.audioWorklet || !E.PITCH_WORKLET_URL) return Promise.resolve(false);
+    if (!ctx.__ebvcPitch) {
+      ctx.__ebvcPitch = ctx.audioWorklet.addModule(E.PITCH_WORKLET_URL)
+        .then(() => { ctx.__ebvcPitchReady = true; return true; })
+        .catch(() => false);
+    }
+    return ctx.__ebvcPitch;
+  };
+
+  function createWorkletShifter(ctx) {
+    const node = new AudioWorkletNode(ctx, 'ebvc-pitch', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit',
+    });
+    const ratio = node.parameters.get('ratio');
+    return {
+      input: node,
+      output: node,
+      worklet: true,
+      setSemitones(st, tc = SMOOTH) {
+        ratio.cancelScheduledValues(ctx.currentTime);
+        ratio.setTargetAtTime(Math.pow(2, st / 12), ctx.currentTime, tc);
+      },
+      dispose() { node.disconnect(); },
+    };
+  }
+
   function makeImpulse(ctx, seconds) {
     const rate = ctx.sampleRate;
     const length = Math.max(1, Math.floor(rate * seconds));
@@ -128,7 +160,7 @@
     const oscillators = [];
 
     // 1. Pitch (fully bypassed at 0 so the natural voice stays untouched)
-    const shifter = createPitchShifter(ctx);
+    const shifter = ctx.__ebvcPitchReady ? createWorkletShifter(ctx) : createPitchShifter(ctx);
     const pitchDry = makeGain(ctx, 1);
     const pitchWet = makeGain(ctx, 0);
     const afterPitch = makeGain(ctx);
@@ -225,27 +257,52 @@
     const realtime = typeof OfflineAudioContext === 'undefined' || !(ctx instanceof OfflineAudioContext);
     let tuneTimer = 0;
     let lastPitch = 0;
-    let tuned = { st: 0, at: 0 };
+    let tuned = { st: 0, at: 0, applied: null };
+    let recent = []; // last few pitch readings, for a median (ignores one-off glitches)
+    let heldNote = null; // the note we're snapping to (sticky, so it doesn't flicker between two notes)
     const tuneTick = () => {
       const v = current;
       if (!v || ctx.state !== 'running') return;
       detector.getFloatTimeDomainData(detectBuf);
-      const f = E.detectPitch(detectBuf, ctx.sampleRate);
-      const tc = 0.004 + (1 - v.autotune) * 0.09; // 100% → near-instant snap
+      const raw = E.detectPitch(detectBuf, ctx.sampleRate);
+      if (raw) {
+        // Ignore a single reading that jumps far away (a detection glitch), keep real note changes.
+        const prev = recent[recent.length - 1];
+        if (prev && Math.abs(12 * Math.log2(raw / prev)) > 2 && !(recent.glitch)) { recent.glitch = true; return; }
+        recent.glitch = false;
+        recent.push(raw);
+        if (recent.length > 2) recent.shift();
+      } else {
+        recent = [];
+      }
+      const f = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
+      const tc = 0.008 + (1 - v.autotune) * 0.12; // 100% = fast, firm snap; lower = gentler glide
       if (f) {
         const sung = f * Math.pow(2, v.pitch / 12);
-        const target = E.nearestNote(sung, v.autotuneKey, v.autotuneScale);
+        const sungMidi = 69 + 12 * Math.log2(sung / 440);
+        const nearest = E.nearestNote(sung, v.autotuneKey, v.autotuneScale);
+        const nearestMidi = Math.round(69 + 12 * Math.log2(nearest / 440));
+        // Only move to a new note once you're clearly past the halfway point.
+        if (heldNote === null || (nearestMidi !== heldNote && Math.abs(sungMidi - heldNote) > Math.abs(sungMidi - nearestMidi) + 0.3)) {
+          heldNote = nearestMidi;
+        }
+        const target = 440 * Math.pow(2, (heldNote - 69) / 12);
         const st = Math.max(-12.5, Math.min(12.5, 12 * Math.log2(target / f))); // from the sung note straight to the target
-        tuned = { st, at: ctx.currentTime };
+        tuned.at = ctx.currentTime;
         lastPitch = f;
-        shifter.setSemitones(st, tc);
-      } else if (lastPitch && ctx.currentTime - tuned.at > 0.25) {
+        if (tuned.applied === null || Math.abs(st - tuned.applied) > 0.02) {
+          tuned.applied = st;
+          shifter.setSemitones(st, tc);
+        }
+      } else if (lastPitch && ctx.currentTime - tuned.at > 0.3) {
         lastPitch = 0; // no clear note for a moment: relax back to the voice's own pitch
-        shifter.setSemitones(v.pitch, 0.05);
+        heldNote = null;
+        tuned.applied = null;
+        shifter.setSemitones(v.pitch, 0.06);
       }
     };
     const setTuning = (on) => {
-      if (on && !tuneTimer && realtime) tuneTimer = setInterval(tuneTick, 33);
+      if (on && !tuneTimer && realtime) tuneTimer = setInterval(tuneTick, 16);
       if (!on && tuneTimer) {
         clearInterval(tuneTimer);
         tuneTimer = 0;
@@ -256,6 +313,7 @@
     return {
       input,
       output,
+      usesWorklet: !!shifter.worklet,
       get voice() { return current; },
       set(voiceIn) {
         const v = { ...E.VOICE_DEFAULTS, ...voiceIn };
@@ -344,6 +402,9 @@
   };
 
   /** One live voice changer: mic in, processed stream out (+ music, soundboard, monitor). */
+  // Songs are mastered much louder than a speaking voice: at 100% the music sits a bit under your voice.
+  const MUSIC_LEVEL = 0.35;
+
   /** Gain that brings a sound to a typical speaking loudness (so loud memes don't blast). */
   const levelCache = new WeakMap();
   E.soundLevelGain = (buffer) => {
@@ -400,7 +461,8 @@
       this.chain.output.connect(this.fxOn).connect(this.voiceVol);
       this.micIn.connect(this.fxOff).connect(this.voiceVol);
       this.voiceVol.connect(this.master);
-      this.musicVol.connect(this.duck).connect(this.master);
+      this.musicToCall = makeGain(ctx, 1); // "Send music to the call" (you can still hear it yourself)
+      this.musicVol.connect(this.duck).connect(this.musicToCall).connect(this.master);
       this.soundVol.connect(this.master);
       this.bgVol.connect(this.master);
       this.master.connect(this.limiter).connect(this.dest);
@@ -520,7 +582,8 @@
       this.setEnabled(!!s.enabled);
       if (voice) this.setVoice(voice);
       ramp(this.ctx, this.voiceVol.gain, s.micMuted ? 0 : s.voiceVolume);
-      ramp(this.ctx, this.musicVol.gain, s.musicVolume);
+      ramp(this.ctx, this.musicVol.gain, s.musicVolume * MUSIC_LEVEL);
+      ramp(this.ctx, this.musicToCall.gain, s.musicToCall === false ? 0 : 1);
       ramp(this.ctx, this.soundVol.gain, s.soundVolume);
       ramp(this.ctx, this.soundMe.gain, s.soundVolume);
       ramp(this.ctx, this.bgVol.gain, s.backgroundVolume);

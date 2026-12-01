@@ -105,6 +105,7 @@
     voiceId: 'natural',
     voiceVolume: 1,
     musicVolume: 0.5,
+    musicToCall: true, // send the music to the call (off = only you hear it)
     soundVolume: 0.8,
     hearSelf: false, // hear your changed voice in your own speakers/headphones
     hearSounds: true, // hear soundboard + music in your own speakers/headphones
