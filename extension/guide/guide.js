@@ -27,12 +27,20 @@
     if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   let ticking = false;
+  let lockedTo = null;
+  let lockTimer = 0;
+  const doc = document.querySelector('.doc');
+  const fitSpacer = () => {
+    const last = items[items.length - 1] && items[items.length - 1].target;
+    if (!last) return;
+    doc.style.paddingBottom = `${Math.max(0, window.innerHeight - last.offsetHeight - 140)}px`;
+  };
   const spy = () => {
     ticking = false;
     const line = window.innerWidth <= 900 ? 130 : 100; // just below the sticky header
     let current = items[0];
     for (const it of items) if (it.target.getBoundingClientRect().top - line <= 0) current = it;
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = items[items.length - 1];
+    if (lockedTo) current = lockedTo;
     let parent = null;
     if (current.sub) parent = items.slice(0, items.indexOf(current)).reverse().find((it) => !it.sub);
     for (const it of items) {
@@ -44,13 +52,31 @@
     select.value = current.a.getAttribute('href');
   };
   const onScroll = () => {
+    if (lockedTo) {
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => { lockedTo = null; onScroll(); }, 160);
+    }
     if (!ticking) {
       ticking = true;
       requestAnimationFrame(spy);
     }
   };
   window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll);
+  window.addEventListener('resize', () => { fitSpacer(); onScroll(); });
+  for (const it of items) {
+    it.a.addEventListener('click', () => {
+      fitSpacer();
+      lockedTo = it;
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => { lockedTo = null; onScroll(); }, 1200);
+      spy();
+    });
+  }
+  select.addEventListener('change', () => {
+    const it = items.find((x) => x.a.getAttribute('href') === select.value);
+    if (it) { lockedTo = it; clearTimeout(lockTimer); lockTimer = setTimeout(() => { lockedTo = null; onScroll(); }, 1200); }
+  });
+  fitSpacer();
   spy();
 
   let timer = 0;

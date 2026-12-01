@@ -16,6 +16,19 @@
   const glow = $('navGlow');
   const topbar = document.querySelector('.topbar');
   let ticking = false;
+  let lockedTo = null; // the menu item you clicked, while the page glides there
+  let lockTimer = 0;
+  const stage = document.querySelector('.stage');
+
+  /** Leave just enough room after the last section that every section can scroll to the top. */
+  function fitSpacer() {
+    const visible = items.map((it) => document.getElementById(it.dataset.sec)).filter((s) => s && s.offsetParent !== null);
+    const last = visible[visible.length - 1];
+    if (!last) return;
+    const room = window.innerHeight - last.offsetHeight - 90;
+    stage.style.paddingBottom = `${Math.max(64, room)}px`;
+  }
+
   function spy() {
     ticking = false;
     topbar.classList.toggle('scrolled', window.scrollY > 4);
@@ -25,10 +38,7 @@
       const sec = document.getElementById(it.dataset.sec);
       if (sec && sec.offsetParent !== null && sec.getBoundingClientRect().top - line <= 0) current = it;
     }
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
-      const visible = items.filter((it) => { const s = document.getElementById(it.dataset.sec); return s && s.offsetParent !== null; });
-      current = visible[visible.length - 1] || current;
-    }
+    if (lockedTo) current = lockedTo;
     for (const it of items) {
       it.classList.toggle('active', it === current);
       if (it === current) it.setAttribute('aria-current', 'true');
@@ -39,9 +49,32 @@
       glow.style.opacity = '1';
     }
   }
-  const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(spy); } };
+  const onScroll = () => {
+    if (lockedTo) { // release the click lock once scrolling has settled
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => { lockedTo = null; onScroll(); }, 160);
+    }
+    if (!ticking) { ticking = true; requestAnimationFrame(spy); }
+  };
   window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll);
+  window.addEventListener('resize', () => { fitSpacer(); onScroll(); });
+  for (const it of items) {
+    it.addEventListener('click', (e) => {
+      const sec = document.getElementById(it.dataset.sec);
+      if (!sec) return;
+      e.preventDefault();
+      fitSpacer();
+      lockedTo = it;
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => { lockedTo = null; onScroll(); }, 1200); // in case the page doesn't need to move
+      sec.scrollIntoView({ behavior: motionOff() ? 'auto' : 'smooth', block: 'start' });
+      history.replaceState(null, '', `#${it.dataset.sec}`);
+      spy();
+    });
+  }
+  // Content changes (sounds added, compact view…) change how much room is needed.
+  new ResizeObserver(() => { fitSpacer(); onScroll(); }).observe(stage);
+  fitSpacer();
   setTimeout(spy, 50);
 
   /* ---------- ripples on soundboard pads ---------- */

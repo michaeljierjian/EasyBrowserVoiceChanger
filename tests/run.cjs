@@ -803,9 +803,15 @@ async function studioTests(browser, base, wav) {
   await page.evaluate(() => document.getElementById('sec-backgrounds').scrollIntoView({ behavior: 'instant' }));
   await sleep(400);
   check('the side menu highlights the section you\'re looking at', (await page.textContent('.nav .nav-item.active')).trim() === 'Backgrounds');
-  await page.click('.nav .nav-item[data-sec="sec-voices"]');
-  await sleep(1200);
-  check('clicking the side menu jumps to that section', (await page.textContent('.nav .nav-item.active')).trim() === 'Voices');
+  const navResults = [];
+  for (const sec of ['sec-mix', 'sec-devices', 'sec-sounds', 'sec-backgrounds', 'sec-voices']) {
+    await page.click(`.nav .nav-item[data-sec="${sec}"]`);
+    await sleep(1300);
+    navResults.push(await page.evaluate((id) => ({ id, lit: document.querySelector('.nav .nav-item.active').dataset.sec, top: Math.round(document.getElementById(id).getBoundingClientRect().top) }), sec));
+  }
+  const navBad = navResults.filter((r) => r.lit !== r.id || Math.abs(r.top - 76) > 6);
+  check('every side menu item scrolls to its section and lights up (even the last ones)', navBad.length === 0,
+    navBad.map((r) => `${r.id}: lit ${r.lit}, top ${r.top}`).join(', '));
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await sleep(400);
   const vizInk = await page.evaluate(() => {
@@ -924,6 +930,15 @@ async function updateTests(browser, base) {
       (await g.isVisible('#where')) && (await g.inputValue('#tocSelect')) === '#soundboard');
     if (SHOTS) await g.screenshot({ path: path.join(SHOTS, 'guide-phone.png') });
     await g.setViewportSize({ width: 1280, height: 900 });
+    await g.evaluate(() => window.scrollTo(0, 0));
+    const guideNav = [];
+    for (const id of ['#privacy', '#tips', '#extension', '#music']) {
+      await g.click(`.toc a[href="${id}"]`);
+      await sleep(1200);
+      guideNav.push(await g.evaluate((h) => ({ h, lit: document.querySelector('.toc a.active').getAttribute('href') }), id));
+    }
+    check('How to use: every side menu item lights up when clicked (even the last ones)', guideNav.every((x) => x.lit === x.h),
+      guideNav.filter((x) => x.lit !== x.h).map((x) => `${x.h} → ${x.lit}`).join(', '));
     await g.evaluate(() => window.scrollTo(0, 0));
     const studioHref = await g.getAttribute('.hero .btn.primary', 'href');
     check('the How to use page links back to the voice changer', new URL(studioHref, g.url()).pathname.endsWith('/extension/studio/studio.html'));
