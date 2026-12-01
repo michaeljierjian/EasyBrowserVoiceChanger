@@ -407,6 +407,14 @@ async function updateTests(browser, base) {
   check('page version tag matches the extension version', meta === manifestVersion, `${meta} vs ${manifestVersion}`);
   check('every Studio file link carries the current version', tags.length >= 8 && tags.every((t) => t === manifestVersion), `${tags.length} links`);
 
+  for (const [label, file] of [['main link', 'index.html'], ['Studio link', 'extension/studio/studio.html']]) {
+    const page = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const img = (page.match(/property="og:image" content="[^"]*\/([^"/?]+)(?:\?[^"]*)?"/) || [])[1];
+    const ok = ['og:title', 'og:description', 'og:image', 'twitter:card', 'name="description"'].every((t) => page.includes(t))
+      && img && fs.existsSync(path.join(ROOT, img));
+    check(`${label} shows a preview card when shared (Discord etc.)`, ok, img);
+  }
+
   // Up to date: no reload, no banner.
   let ctx = await browser.newContext();
   let page = await ctx.newPage();
