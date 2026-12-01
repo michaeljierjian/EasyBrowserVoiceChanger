@@ -6,7 +6,7 @@ Sooooo, everything is claude, I just wanted a voice changer that was free and ea
 
 A free voice changer, soundboard and music mixer that runs in your browser. Use it in any game you play, in Discord, in calls or in any other app. No account, no sign-up, and your audio never leaves your computer.
 
-### ▶ [Open the voice changer](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html)
+### ▶ [Open the voice changer](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html)  ·  [How to use](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/guide/guide.html)
 
 ---
 

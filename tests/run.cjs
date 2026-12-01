@@ -404,18 +404,46 @@ async function studioTests(browser, base, wav) {
 async function updateTests(browser, base) {
   console.log('\nHosted Studio updates');
   const manifestVersion = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8')).version;
-  const html = fs.readFileSync(path.join(EXT, 'studio/studio.html'), 'utf8');
-  const meta = (html.match(/name="ebvc-version" content="([^"]+)"/) || [])[1];
-  const tags = [...html.matchAll(/(?:src|href)="[^"]+\?v=([^"]+)"/g)].map((m) => m[1]);
-  check('page version tag matches the extension version', meta === manifestVersion, `${meta} vs ${manifestVersion}`);
-  check('every Studio file link carries the current version', tags.length >= 8 && tags.every((t) => t === manifestVersion), `${tags.length} links`);
+  for (const [label, file, min] of [['Studio', 'studio/studio.html', 8], ['How-to page', 'guide/guide.html', 5]]) {
+    const html = fs.readFileSync(path.join(EXT, file), 'utf8');
+    const meta = (html.match(/name="ebvc-version" content="([^"]+)"/) || [])[1];
+    const tags = [...html.matchAll(/(?:src|href)="[^"]+\?v=([^"]+)"/g)].map((m) => m[1]);
+    check(`${label}: version tag matches the extension version`, meta === manifestVersion, `${meta} vs ${manifestVersion}`);
+    check(`${label}: every file link carries the current version`, tags.length >= min && tags.every((t) => t === manifestVersion), `${tags.length} links`);
+  }
 
-  for (const [label, file] of [['main link', 'index.html'], ['Studio link', 'extension/studio/studio.html']]) {
+  for (const [label, file] of [['main link', 'index.html'], ['Studio link', 'extension/studio/studio.html'], ['How-to link', 'extension/guide/guide.html']]) {
     const page = fs.readFileSync(path.join(ROOT, file), 'utf8');
     const img = (page.match(/property="og:image" content="[^"]*\/([^"/?]+)(?:\?[^"]*)?"/) || [])[1];
     const ok = ['og:title', 'og:description', 'og:image', 'twitter:card', 'name="description"'].every((t) => page.includes(t))
       && img && fs.existsSync(path.join(ROOT, img));
     check(`${label} shows a preview card when shared (Discord etc.)`, ok, img);
+  }
+
+  {
+    const gctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const g = await gctx.newPage();
+    const gErrors = [];
+    watchErrors(g, 'guide', gErrors);
+    await g.goto(`${base}/extension/studio/studio.html`);
+    const href = await g.getAttribute('#guideLink', 'href');
+    await g.goto(new URL(href, g.url()).href);
+    await g.waitForSelector('h1');
+    check('the Studio links to a How to use page', (await g.textContent('h1')) === 'How to use the voice changer');
+    check('the How to use page shows one system\'s setup steps', (await g.locator('.os.active').count()) === 1);
+    await g.click('#osTabs button[data-os="windows"]');
+    check('switching systems shows that system\'s steps', (await g.textContent('.os.active')).includes('VB-CABLE'));
+    const studioHref = await g.getAttribute('.hero .btn.primary', 'href');
+    check('the How to use page links back to the voice changer', new URL(studioHref, g.url()).pathname.endsWith('/extension/studio/studio.html'));
+    if (SHOTS) {
+      await g.screenshot({ path: path.join(SHOTS, 'guide.png') });
+      await g.emulateMedia({ colorScheme: 'dark' });
+      await g.goto(new URL('#mic', g.url()).href);
+      await sleep(300);
+      await g.screenshot({ path: path.join(SHOTS, 'guide-dark.png') });
+    }
+    check('no errors on the How to use page', gErrors.length === 0, gErrors.join(' | '));
+    await gctx.close();
   }
 
   // Up to date: no reload, no banner.
