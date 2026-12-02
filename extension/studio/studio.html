@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ebvc-studio" content="1">
-  <meta name="ebvc-version" content="2.0.5">
+  <meta name="ebvc-version" content="2.0.6">
   <title>Voice Changer Studio · Easy Browser Voice Changer</title>
   <meta name="description" content="Free voice changer, soundboard and music player that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus real autotune, make your own, add sounds from files, videos or YouTube, and play your own songs. No account needed, and your audio never leaves your computer.">
   <meta name="theme-color" content="#6a86ff">
@@ -21,16 +21,16 @@
   <meta name="twitter:title" content="Easy Browser Voice Changer">
   <meta name="twitter:description" content="Free voice changer, soundboard and music player that runs in your browser. Works in any game you play, in Discord and in any other app. 32 voices plus real autotune, make your own, add sounds from files, videos or YouTube, and play your own songs. No account needed, and your audio never leaves your computer.">
   <meta name="twitter:image" content="https://michaeljierjian.github.io/EasyBrowserVoiceChanger/social-preview.png?v=5">
-  <link rel="icon" href="../icons/icon-32.png?v=2.0.5">
-  <link rel="stylesheet" href="../shared/ui.css?v=2.0.5">
-  <link rel="stylesheet" href="studio.css?v=2.0.5">
+  <link rel="icon" href="../icons/icon-32.png?v=2.0.6">
+  <link rel="stylesheet" href="../shared/ui.css?v=2.0.6">
+  <link rel="stylesheet" href="studio.css?v=2.0.6">
 </head>
 <body>
   <div class="page-bg" id="pageBg" aria-hidden="true"><div class="page-bg-img" id="pageBgImg"></div></div>
   <div class="app">
     <nav class="rail" aria-label="Sections">
       <a class="brand" href="#top">
-        <img src="../icons/icon-32.png?v=2.0.5" alt="" width="26" height="26">
+        <img src="../icons/icon-32.png?v=2.0.6" alt="" width="26" height="26">
         <span>Voice Changer</span>
       </a>
       <div class="nav" id="nav">
@@ -85,7 +85,7 @@
         <p class="hint hero-hint" id="liveHint">Start the voice changer to send your voice to the virtual mic.</p>
         <div class="discord-tip" id="discordTip" role="note" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h0"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-          <div><b>Using Discord?</b> Turn off its voice processing, or it will smooth away your autotune, voice effects and music. In Discord: <b>User Settings → Voice &amp; Video</b>, set <b>Noise Suppression</b> to <b>None</b>, and turn off <b>Echo Cancellation</b> and <b>Automatic Gain Control</b>. Other call apps (Zoom, Teams, games) have similar noise and echo settings.</div>
+          <div><b>Using Discord?</b> Turn off its voice processing, or it will smooth away your autotune, voice effects and music. In Discord: <b>User Settings → Voice &amp; Video</b>, set <b>Noise Suppression</b> to <b>None</b>, and turn off <b>Echo Cancellation</b> and <b>Automatic Gain Control</b>. Other call apps (Zoom, Teams, games) have similar noise and echo settings. To keep background noise out, turn on <b>Only send my voice while I talk</b> (in Mix) instead.</div>
           <button type="button" class="btn sm" id="discordTipOk">Got it</button>
         </div>
       </section>
@@ -189,6 +189,18 @@
           <div class="row"><span>Hear myself</span><label class="switch"><input type="checkbox" id="hearSelf"><span></span></label></div>
           <div class="row"><span>Hear sounds &amp; music</span><label class="switch"><input type="checkbox" id="hearSounds"><span></span></label></div>
           <div class="row"><span>Lower music while I talk</span><label class="switch"><input type="checkbox" id="duckMusic"><span></span></label></div>
+          <div class="row"><div><div>Only send my voice while I talk</div><div class="hint">Like Discord's voice activity: your mic stays silent until you speak, so typing, fans and breathing aren't heard.</div></div><label class="switch"><input type="checkbox" id="voiceGate"><span></span></label></div>
+        </div>
+        <div class="gate-box" id="gateBox" hidden>
+          <div class="gate-meter" title="Your mic level. Your voice is sent when it goes past the marker.">
+            <i class="gate-level" id="gateLevel"></i>
+            <i class="gate-mark" id="gateMark"></i>
+          </div>
+          <div class="gate-row">
+            <span class="gate-state" id="gateState">Start the voice changer to see your mic level</span>
+            <label class="gate-auto"><span>Automatic</span><span class="switch"><input type="checkbox" id="voiceGateAuto"><span></span></span></label>
+          </div>
+          <div class="slider-row" id="gateSensRow"><label for="voiceGateThreshold">Sensitivity</label><input type="range" id="voiceGateThreshold" min="-80" max="-10" step="1"><output></output></div>
         </div>
         </div>
         <div class="card">
@@ -642,16 +654,16 @@ bash setup-linux.sh install</pre></div>
   <div class="drop-overlay" id="dropOverlay"><div>Drop audio or video files to add them to the soundboard</div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="update.js?v=2.0.5"></script>
-  <script src="../shared/presets.js?v=2.0.5"></script>
-  <script src="../shared/store.js?v=2.0.5"></script>
-  <script src="../shared/backgrounds.js?v=2.0.5"></script>
-  <script src="../shared/engine.js?v=2.0.5"></script>
-  <script src="sfx.js?v=2.0.5"></script>
-  <script src="media.js?v=2.0.5"></script>
-  <script src="studio.js?v=2.0.5"></script>
-  <script src="player.js?v=2.0.5"></script>
-  <script src="releases.js?v=2.0.5"></script>
-  <script src="fx.js?v=2.0.5"></script>
+  <script src="update.js?v=2.0.6"></script>
+  <script src="../shared/presets.js?v=2.0.6"></script>
+  <script src="../shared/store.js?v=2.0.6"></script>
+  <script src="../shared/backgrounds.js?v=2.0.6"></script>
+  <script src="../shared/engine.js?v=2.0.6"></script>
+  <script src="sfx.js?v=2.0.6"></script>
+  <script src="media.js?v=2.0.6"></script>
+  <script src="studio.js?v=2.0.6"></script>
+  <script src="player.js?v=2.0.6"></script>
+  <script src="releases.js?v=2.0.6"></script>
+  <script src="fx.js?v=2.0.6"></script>
 </body>
 </html>

@@ -1081,6 +1081,49 @@ async function studioTests(browser, base, wav) {
   check('hold-for-effect: the effect is only on while the key is held', fxIdle < 0.05 && fxHeld > 0.95 && fxAfter < 0.05, `${fxIdle.toFixed(2)} → ${fxHeld.toFixed(2)} → ${fxAfter.toFixed(2)}`);
   await page.evaluate(() => window.EBVC.updateSettings({ shortcuts: { ...window.EBVC.DEFAULT_SETTINGS.shortcuts } }));
 
+  // ---------- Voice activity ----------
+  console.log('\nVoice activity');
+  await page.locator('#sec-mix').scrollIntoViewIfNeeded();
+  await page.click('label:has(#voiceGate)');
+  await page.waitForSelector('#gateBox:not([hidden])');
+  // Controlled test: "talking" bursts with quiet room noise in between, fed into a voice changer.
+  const gateSeen = await page.evaluate(async () => {
+    const E = window.EBVC; const ctx = new AudioContext(); await ctx.resume();
+    const eng = new E.Engine(ctx);
+    const noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * 0.002; // room noise ≈ -59 dB
+    const noise = ctx.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true; noise.connect(eng.micIn); noise.start();
+    const osc = ctx.createOscillator(); osc.frequency.value = 180; const talk = ctx.createGain(); talk.gain.value = 0;
+    osc.connect(talk).connect(eng.micIn); osc.start();
+    const t0 = ctx.currentTime + 1.5; // let it learn the room first
+    for (let k = 0; k < 4; k++) { talk.gain.setValueAtTime(0.2, t0 + k * 1.2); talk.gain.setValueAtTime(0, t0 + k * 1.2 + 0.5); } // talk 0.5 s, quiet 0.7 s
+    const run = async (settings) => {
+      eng.apply({ ...E.DEFAULT_SETTINGS, ...settings }, E.VOICE_DEFAULTS);
+      const res = { talkOpen: 0, talkN: 0, quietOpen: 0, quietN: 0 };
+      while (ctx.currentTime < t0 + 4.6) {
+        await new Promise((r) => setTimeout(r, 20));
+        const t = ctx.currentTime - t0; if (t < 0) continue;
+        const ph = t % 1.2; const g = eng.gateState;
+        if (ph > 0.05 && ph < 0.45) { res.talkN++; if (g.open) res.talkOpen++; }
+        if (ph > 0.95 && ph < 1.15) { res.quietN++; if (g.open) res.quietOpen++; }
+      }
+      return { talk: res.talkOpen / (res.talkN || 1), quiet: res.quietOpen / (res.quietN || 1), threshold: Math.round(eng.gateState.threshold), floor: Math.round(eng.gateState.floor) };
+    };
+    const auto = await run({ voiceGate: true });
+    eng.dispose(); await ctx.close();
+    return auto;
+  });
+  check('"Only send my voice while I talk" opens the mic when you speak and closes it in between (automatic)', gateSeen.talk > 0.9 && gateSeen.quiet < 0.1, JSON.stringify(gateSeen));
+  check('…with a live level meter', (await page.textContent('#gateState')).length > 0 && (await page.getAttribute('#gateLevel', 'style') || '').includes('width'));
+  await page.click('label.gate-auto');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.voiceGateAuto === false);
+  check('switching off Automatic lets you set the sensitivity', !(await page.isDisabled('#voiceGateThreshold')));
+  await page.evaluate(() => { const i = document.getElementById('voiceGateThreshold'); i.value = '-20'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.gateState.threshold === -20, null, { timeout: 3000 });
+  check('…and the engine uses it', (await page.textContent('#voiceGateThreshold + output')) === '-20 dB');
+  await page.evaluate(() => window.EBVC.updateSettings({ voiceGate: false, voiceGateAuto: true, voiceGateThreshold: -45 }));
+  await page.waitForFunction(() => window.EBVC.studio.live.engine.gate.gain.value > 0.95 && !window.EBVC.studio.live.engine.gateTimer);
+  check('turning it off sends your voice all the time again', await page.isHidden('#gateBox'));
+
   // ---------- Music player ----------
   console.log('\nMusic player');
   const songA = path.join(os.tmpdir(), 'ebvc-test-song-a.wav');

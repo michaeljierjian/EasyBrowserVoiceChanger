@@ -506,3 +506,16 @@ dialog.news .dlg-body { max-height: calc(100vh - 170px); padding-top: 10px; }
 .discord-tip .btn { flex: none; align-self: center; }
 @keyframes tip-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 640px) { .discord-tip { flex-wrap: wrap; } }
+
+/* voice activity */
+.gate-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); display: grid; gap: 10px; }
+.gate-box[hidden] { display: none; }
+.gate-meter { position: relative; height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.gate-level { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--muted); transition: width 0.08s linear, background 0.15s; }
+.gate-box.open .gate-level { background: var(--ok); }
+.gate-mark { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface-2); transition: left 0.2s var(--ease); }
+.gate-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gate-state { font-size: 12.5px; color: var(--muted); }
+.gate-box.open .gate-state { color: var(--ok); }
+.gate-auto { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+#gateSensRow.disabled { opacity: 0.5; }

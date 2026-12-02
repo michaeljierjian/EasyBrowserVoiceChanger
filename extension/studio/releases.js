@@ -8,6 +8,16 @@
 
   E.RELEASES = [
     {
+      version: '2.0.6',
+      date: '2026-12-02',
+      title: 'Only send my voice while I talk',
+      more: [
+        'New in Mix: "Only send my voice while I talk". Like Discord\'s voice activity, your mic stays silent until you speak, so typing, fans and breathing aren\'t heard, and it works with every voice effect.',
+        'Automatic mode learns your background noise and opens just above it. Or switch Automatic off and set the sensitivity yourself, with a live meter showing your mic level and where it opens.',
+        'Works in website mode (extension) too.',
+      ],
+    },
+    {
       version: '2.0.5',
       date: '2026-12-02',
       title: 'Discord tip',

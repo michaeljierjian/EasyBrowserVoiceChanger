@@ -654,8 +654,12 @@
       this.dest = ctx.createMediaStreamDestination();
 
       this.micIn.connect(this.chain.input);
-      this.chain.output.connect(this.fxOn).connect(this.voiceVol);
-      this.micIn.connect(this.fxOff).connect(this.voiceVol);
+      this.gate = makeGain(ctx, 1); // voice activity: closes while you're not talking
+      this.chain.output.connect(this.fxOn).connect(this.gate);
+      this.micIn.connect(this.fxOff).connect(this.gate);
+      this.gate.connect(this.voiceVol);
+      this.gateState = { on: false, open: true, level: -100, floor: -70, threshold: -45, lastVoice: 0 };
+      this.gateTimer = 0;
       this.voiceVol.connect(this.master);
       this.musicToCall = makeGain(ctx, 1); // "Send music to the call" (you can still hear it yourself)
       this.musicVol.connect(this.duck).connect(this.musicToCall).connect(this.master);
@@ -793,6 +797,48 @@
       }
     }
 
+    /**
+     * Voice activity (like Discord's): your voice only goes out while the mic hears you talking.
+     * Automatic mode learns your background noise and opens a bit above it.
+     */
+    setGate(on) {
+      const realtime = typeof OfflineAudioContext === 'undefined' || !(this.ctx instanceof OfflineAudioContext);
+      const g = this.gateState;
+      g.on = !!on;
+      if (on && !this.gateTimer && realtime) {
+        const buf = new Float32Array(this.inMeter.fftSize);
+        this.gateTimer = setInterval(() => {
+          this.inMeter.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-9);
+          g.level = db;
+          // Background noise: follows quiet moments quickly, creeps up slowly (so talking doesn't count as noise).
+          if (db < g.floor) g.floor += (db - g.floor) * 0.3;
+          else g.floor += 0.015;
+          g.floor = Math.max(-90, Math.min(-25, g.floor));
+          const s = this.settings;
+          g.threshold = s.voiceGateAuto !== false ? Math.max(-65, g.floor + 12) : Number(s.voiceGateThreshold ?? -45);
+          const now = this.ctx.currentTime;
+          if (db > g.threshold) g.lastVoice = now;
+          const open = now - g.lastVoice < 0.3; // stay open briefly between words
+          if (open !== g.open) {
+            g.open = open;
+            this.gate.gain.cancelScheduledValues(now);
+            this.gate.gain.setTargetAtTime(open ? 1 : 0, now, open ? 0.005 : 0.06);
+          }
+        }, 10);
+      }
+      if (!on && this.gateTimer) {
+        clearInterval(this.gateTimer);
+        this.gateTimer = 0;
+      }
+      if (!on) {
+        g.open = true;
+        ramp(this.ctx, this.gate.gain, 1);
+      }
+    }
+
     /** Apply the shared settings object (+ the resolved voice). */
     apply(settings, voice) {
       const s = { ...E.DEFAULT_SETTINGS, ...settings };
@@ -811,6 +857,7 @@
       ramp(this.ctx, this.monitor.gain, s.monitorVolume);
       this.setBackground(s.backgroundId || 'none');
       this.setDucking(!!s.duckMusic);
+      this.setGate(!!s.voiceGate);
     }
 
     /**
@@ -916,6 +963,7 @@
       this.setMusic(null);
       this.setBackground('none');
       this.setDucking(false);
+      this.setGate(false);
       this.setMonitor(false);
       this.chain.dispose();
       this.master.disconnect();

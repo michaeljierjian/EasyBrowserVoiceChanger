@@ -131,6 +131,9 @@
     backgroundId: 'none', // looping ambience under your voice (see backgrounds.js)
     backgroundVolume: 0.3,
     duckMusic: false, // lower the music while you talk
+    voiceGate: false, // only send your voice while you're talking (like Discord's voice activity)
+    voiceGateAuto: true, // pick the sensitivity automatically from your background noise
+    voiceGateThreshold: -45, // dB: your mic opens above this level (when not automatic)
     levelSounds: true, // play every soundboard sound at a similar loudness
     smoothPitch: true, // use the AudioWorklet pitch shifter (turn off to use the basic one)
     theme: 'dark', // 'dark' | 'light' | 'auto'

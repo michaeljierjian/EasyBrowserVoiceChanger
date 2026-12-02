@@ -351,7 +351,7 @@
     }
   }
 
-  const TOGGLES = ['enabled', 'smoothPitch', 'musicToCall', 'hearSelf', 'hearSounds', 'duckMusic', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
+  const TOGGLES = ['enabled', 'smoothPitch', 'musicToCall', 'hearSelf', 'hearSounds', 'duckMusic', 'voiceGate', 'voiceGateAuto', 'noiseSuppression', 'echoCancellation', 'autoGainControl', 'websiteMode', 'levelSounds', 'animations', 'compactView'];
 
   /** Theme, animations and compact view. */
   function applyAppearance() {
@@ -367,6 +367,38 @@
     }
     applyPageBackground();
     if (E.refreshNewsBadge) E.refreshNewsBadge();
+    renderGate();
+  }
+
+  /* ---------- voice activity (only send my voice while I talk) ---------- */
+  const GATE_MIN = -80;
+  const GATE_MAX = -10;
+  const gatePos = (db) => `${Math.max(0, Math.min(100, ((db - GATE_MIN) / (GATE_MAX - GATE_MIN)) * 100))}%`;
+  function renderGate() {
+    $('gateBox').hidden = !settings.voiceGate;
+    const auto = settings.voiceGateAuto !== false;
+    const input = $('voiceGateThreshold');
+    $('gateSensRow').classList.toggle('disabled', auto);
+    input.disabled = auto;
+    if (document.activeElement !== input) input.value = settings.voiceGateThreshold ?? -45;
+    setFill(input);
+    input.nextElementSibling.textContent = auto ? 'auto' : `${input.value} dB`;
+    renderGateMeter();
+  }
+  function renderGateMeter() {
+    if ($('gateBox').hidden) return;
+    const g = live.engine && live.engine.gateState;
+    if (!live.running || !g || !g.on) {
+      $('gateLevel').style.width = '0';
+      $('gateMark').style.left = gatePos(settings.voiceGateAuto !== false ? -50 : settings.voiceGateThreshold ?? -45);
+      $('gateState').textContent = 'Start the voice changer to see your mic level';
+      $('gateBox').classList.remove('open');
+      return;
+    }
+    $('gateLevel').style.width = gatePos(g.level);
+    $('gateMark').style.left = gatePos(g.threshold);
+    $('gateBox').classList.toggle('open', g.open);
+    $('gateState').textContent = g.open ? 'Sending your voice' : 'Mic silent (not talking)';
   }
 
   /* ---------- your own background picture ---------- */
@@ -920,6 +952,7 @@
     if (!live.running) return;
     tick.n = (tick.n || 0) + 1;
     if (tick.n % 6 === 0) renderTuneStatus(); // ~10 times a second
+    if (tick.n % 3 === 0) renderGateMeter();
     $('meterIn').style.width = `${live.engine.level('in') * 100}%`;
     $('meterOut').style.width = `${live.engine.level('out') * 100}%`;
     for (const pad of document.querySelectorAll('.pad[data-id]')) {
@@ -2075,6 +2108,12 @@
     $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !settings.micMuted }));
     $('testVoiceBtn').addEventListener('click', () => testVoice().catch((err) => toast(errText(err))));
     $('tuneDemoBtn').addEventListener('click', playTuneDemo);
+    $('voiceGateThreshold').addEventListener('input', (e) => {
+      settings.voiceGateThreshold = Number(e.target.value); // live while dragging, saved on release
+      applyToEngine();
+      renderGate();
+    });
+    $('voiceGateThreshold').addEventListener('change', (e) => E.updateSettings({ voiceGateThreshold: Number(e.target.value) }));
     $('discordTipOk').addEventListener('click', () => { $('discordTip').hidden = true; E.updateSettings({ discordTipSeen: true }); });
     $('pbPick').addEventListener('click', () => $('pbFile').click());
     $('pbFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; setPageBackground(f); });

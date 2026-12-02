@@ -29,6 +29,7 @@ A free voice changer, soundboard and music player that runs in your browser. Use
 - **Voice library**: search and browse voices by category. Pin your favorites to the home screen, jump to a random voice, or give any voice its own key.
 - **Soundboard**: add audio files, video files (the sound is kept), YouTube clips, recordings of your mic, or 16 free built-in sounds. Trim each one, sort them into categories, and choose how each plays (start over, play on top, press again to stop, loop, or only you hear it). Loud and quiet sounds are evened out automatically.
 - **Backgrounds**: rain, thunderstorm, wind, ocean, radio static, café chatter, spaceship, campfire or underwater ambience under your voice, or loop **your own** sound.
+- **Only send my voice while I talk** (voice activity, like Discord's): your mic stays silent until you speak, with automatic or manual sensitivity and a live level meter.
 - **Mic controls**: mute button, "hold a key for the voice effect" (push-to-change), and "Test my voice" to hear yourself back.
 - **Music**: mix Spotify or any other music into your mic, and have it lower automatically while you talk.
 - **Works in any game you play**, plus Discord (app or website), OBS, Zoom, Meet, Teams and anything else that uses a mic.
@@ -119,6 +120,7 @@ The voice changer opens with a setup guide the first time.
 - **Hold for voice effect** (Settings → Shortcuts): when set, the effect is only on while you hold that key.
 - **Background** plays an ambience quietly under your voice (everyone hears it), with its own volume. Pick **Your own…** to loop any sound file you like (big files become a 3-minute loop). Hover over it to remove it.
 - **Lower music while I talk** turns the music down whenever you speak.
+- **Only send my voice while I talk** (in Mix) keeps your mic silent until you speak, like Discord's voice activity, so typing, fans and breathing aren't heard. **Automatic** learns your background noise; switch it off to set **Sensitivity** yourself. The meter shows your mic level, and the marker is where your voice starts being sent. Use this instead of Discord's noise suppression.
 
 ### Soundboard
 - **Free sounds:** 16 classic sounds made for this app (air horn, ba-dum-tss, sad trombone, buzzer, drum roll, applause, crickets…). Preview and add any or all.
