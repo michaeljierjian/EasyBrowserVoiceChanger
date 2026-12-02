@@ -295,6 +295,46 @@ async function engineTests(page) {
     };
     return { normal: await run(0.2), quiet: await run(0.01), robot: await run(0.2, 1) };
   });
+  // Real autotune (PSOLA) on a voice-like signal: jittery, drifting pitch through vowel resonances.
+  const psola = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const sr = 48000;
+    const render = async (params) => {
+      const ctx = new OfflineAudioContext(1, sr * 4, sr);
+      await E.loadPitchWorklet(ctx);
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth';
+      let f = 130; let t = 0; let seed = 7;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+      osc.frequency.setValueAtTime(f, 0);
+      while (t < 4) { t += 0.02; f = Math.min(260, Math.max(100, f * Math.pow(2, (rnd() * 0.5 + Math.sin(t * 2.3) * 0.25) / 12))); osc.frequency.linearRampToValueAtTime(f, t); }
+      const env = ctx.createGain(); env.gain.value = 0;
+      for (let s = 0.1; s < 3.9; s += 0.5) { env.gain.setValueAtTime(0, s); env.gain.linearRampToValueAtTime(0.35, s + 0.04); env.gain.setValueAtTime(0.35, s + 0.36); env.gain.linearRampToValueAtTime(0, s + 0.42); }
+      const f1 = ctx.createBiquadFilter(); f1.type = 'peaking'; f1.frequency.value = 700; f1.Q.value = 3; f1.gain.value = 14;
+      const f2 = ctx.createBiquadFilter(); f2.type = 'peaking'; f2.frequency.value = 1200; f2.Q.value = 4; f2.gain.value = 10;
+      const lp = ctx.createBiquadFilter(); lp.frequency.value = 3500;
+      const chain = E.createVoiceChain(ctx); chain.set({ ...E.VOICE_DEFAULTS, ...params });
+      osc.connect(f1).connect(f2).connect(lp).connect(env).connect(chain.input); chain.output.connect(ctx.destination); osc.start();
+      return (await ctx.startRendering()).getChannelData(0);
+    };
+    const onNote = (d) => {
+      const W = 1024, tauMax = Math.floor(sr / 80); let on = 0, n = 0;
+      for (let s = 0; s + W + tauMax < d.length; s += 480) {
+        let e = 0; for (let j = 0; j < W; j++) e += d[s + j] * d[s + j];
+        if (Math.sqrt(e / W) < 0.02) continue;
+        const df = new Float32Array(tauMax + 1); let run = 0, tau = 0;
+        for (let k = 1; k <= tauMax; k++) { let acc = 0; for (let j = 0; j < W; j++) { const x = d[s + j] - d[s + j + k]; acc += x * x; } run += acc; df[k] = acc * k / (run || 1); }
+        for (let k = 160; k < tauMax; k++) if (df[k] < 0.2 && df[k] <= df[k + 1]) { tau = k; break; }
+        if (!tau) continue;
+        const a = df[tau - 1], c = df[tau + 1], b = df[tau]; const den = a - 2 * b + c;
+        const m = 69 + 12 * Math.log2(sr / (tau + (den ? 0.5 * (a - c) / den : 0)) / 440);
+        n++; if (Math.abs(m - Math.round(m)) * 100 < 10) on++;
+      }
+      return on / (n || 1);
+    };
+    return { off: onNote(await render({})), hard: onNote(await render({ autotune: 1 })) };
+  });
+  check('real autotune puts a natural voice right on the notes', psola.hard > 0.7 && psola.off < 0.4,
+    `within 10¢ of a note: ${Math.round(psola.off * 100)}% natural → ${Math.round(psola.hard * 100)}% with autotune`);
   check('"Robot tune" sings along exactly on the notes', glide.robot > 0.8, `${Math.round(glide.robot * 100)}% on a note`);
   check('autotune locks a sliding voice onto notes (hard-tune effect)', glide.normal > 0.75, `${Math.round(glide.normal * 100)}% on a note (no autotune ≈ 30%)`);
   check('…even with a quiet microphone', glide.quiet > 0.75, `${Math.round(glide.quiet * 100)}% on a note`);
@@ -689,6 +729,7 @@ async function studioTests(browser, base, wav) {
   await page.locator('#voices .voice:has(.name:text-is("Hard Tune")) .pick').click();
   await page.waitForSelector('#tuneStatus:not([hidden])', { timeout: 4000 });
   check('a live autotune readout shows what it hears', (await page.textContent('#tuneStatus')).startsWith('Autotune:'), await page.textContent('#tuneStatus'));
+  check('Hard Tune uses the real autotune', await page.evaluate(() => window.EBVC.studio.live.engine.chain.usesAutotuner));
   await page.evaluate(() => window.EBVC.studio.openSettings('audio'));
   await page.click('label:has(#smoothPitch)');
   await page.waitForFunction(() => window.EBVC.studio.live.running && window.EBVC.studio.live.engine && !window.EBVC.studio.live.engine.chain.usesWorklet, null, { timeout: 8000 });
@@ -1019,7 +1060,8 @@ async function updateTests(browser, base) {
   loads = 0;
   page.on('load', () => loads++);
   await page.goto(`${base}/extension/studio/studio.html`);
-  await sleep(2500);
+  for (let i = 0; i < 30 && loads < 2; i++) await sleep(200); // a busy machine can take a moment
+  await sleep(1500); // …and then it must not reload again
   check('an out-of-date page reloads itself once to get the new version', loads === 2, `${loads} loads`);
   check('…and does not get stuck reloading (offers a button instead)', await page.locator('#updateBanner').isVisible());
   await ctx.close();

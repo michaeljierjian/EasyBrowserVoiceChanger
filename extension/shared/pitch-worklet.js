@@ -125,3 +125,281 @@ class EbvcPitchShifter extends AudioWorkletProcessor {
 }
 
 registerProcessor('ebvc-pitch', EbvcPitchShifter);
+
+/*
+ * Autotune (TD-PSOLA). This is how real autotune works: it finds each individual vibration
+ * ("pitch period") of the voice, then rebuilds the voice by laying those vibrations down one
+ * after another at exactly the target note's spacing. The voice keeps its own tone, but the
+ * pitch comes out perfectly on the note: flat, with clean jumps between notes.
+ * Everything (pitch tracking, note choice, resynthesis) runs here in the audio thread.
+ */
+const SCALES = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+
+class EbvcAutotune extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    const sr = sampleRate;
+    this.size = 1 << 16;
+    this.mask = this.size - 1;
+    this.inBuf = new Float32Array(this.size);
+    this.outBuf = new Float32Array(this.size);
+    this.cover = new Float32Array(this.size); // how much grain coverage each output sample got
+    this.lpBuf = new Float32Array(this.size); // smoothed copy of the voice, for consistent pitch marks
+    this.lp1 = 0;
+    this.lp2 = 0;
+    this.lpK = 1 - Math.exp((-2 * Math.PI * 700) / sampleRate);
+    this.n = 0; // samples received so far
+    this.minF = 70;
+    this.maxF = 900;
+    this.pMax = Math.ceil(sr / this.minF);
+    this.L = 2 * this.pMax + 256; // latency: enough look-ahead for one grain either side
+    this.hop = 256;
+    this.untilAnalysis = 0;
+    this.period = 0; // current input pitch period in samples (0 = no clear pitch)
+    this.marks = []; // input pitch marks (sample positions), one per vibration
+    this.lastMark = -1;
+    this.nextOut = -1; // next output pitch mark
+    this.ratio = 1; // smoothed correction ratio (output pitch / input pitch)
+    this.mix = 0; // 0 = pass the voice through (no clear pitch), 1 = rebuilt voice
+    this.held = null; // note we're snapping to (sticky)
+    this.heard = 0; // the note you actually sang (MIDI, with decimals)
+    this.reported = null; // last note told to the main thread
+    this.reportAt = 0;
+    // settings
+    this.key = 0;
+    this.scale = 0;
+    this.strength = 1; // 1 = instant snap (hard tune)
+    this.shift = 0; // extra pitch shift in semitones (the voice's own pitch setting)
+    // YIN work buffers (2x decimated)
+    this.W = 1024;
+    this.dec = new Float32Array(this.W);
+    this.df = new Float32Array(Math.ceil(this.pMax / 2) + 2);
+    this.port.onmessage = (e) => {
+      const m = e.data || {};
+      if (Number.isFinite(m.key)) this.key = m.key | 0;
+      if (Number.isFinite(m.scale)) this.scale = m.scale | 0;
+      if (Number.isFinite(m.strength)) this.strength = Math.min(1, Math.max(0, m.strength));
+      if (Number.isFinite(m.shift)) this.shift = m.shift;
+      if (m.ping) this.port.postMessage({ pong: true });
+    };
+  }
+
+  /** YIN pitch detection on the most recent audio (2x decimated). Returns period in samples, or 0. */
+  detect() {
+    const { inBuf, mask, dec, df, W } = this;
+    const start = this.n - 2 * W;
+    let energy = 0;
+    for (let j = 0; j < W; j++) {
+      const v = (inBuf[(start + 2 * j) & mask] + inBuf[(start + 2 * j + 1) & mask]) * 0.5;
+      dec[j] = v;
+      energy += v * v;
+    }
+    if (Math.sqrt(energy / W) < 0.0015) return 0;
+    const tauMax = Math.min(df.length - 2, Math.floor(sampleRate / 2 / this.minF));
+    const tauMin = Math.max(2, Math.floor(sampleRate / 2 / this.maxF));
+    const win = W - tauMax;
+    let running = 0;
+    df[0] = 1;
+    for (let t = 1; t <= tauMax; t++) {
+      let acc = 0;
+      for (let j = 0; j < win; j++) {
+        const x = dec[j] - dec[j + t];
+        acc += x * x;
+      }
+      running += acc;
+      df[t] = running > 0 ? (acc * t) / running : 1; // cumulative-mean-normalised difference
+    }
+    // Stricter to start a note, more lenient to keep one going (stops flicking in and out mid-word).
+    const threshold = this.period ? 0.32 : 0.15;
+    let tau = 0;
+    for (let t = tauMin; t < tauMax; t++) {
+      if (df[t] < threshold && df[t] <= df[t + 1]) { tau = t; break; }
+    }
+    if (!tau && this.period) {
+      // Keep following the current note if the best match is still near its period.
+      const expect = this.period / 2;
+      let bestT = 0;
+      let bestV = Infinity;
+      for (let t = Math.max(tauMin, Math.floor(expect * 0.8)); t <= Math.min(tauMax - 1, Math.ceil(expect * 1.25)); t++) {
+        if (df[t] < bestV) { bestV = df[t]; bestT = t; }
+      }
+      if (bestV < 0.45) tau = bestT;
+    }
+    if (!tau || tau >= tauMax) return 0;
+    const a = df[tau - 1], b = df[tau], c = df[tau + 1];
+    const den = a - 2 * b + c;
+    const t = tau + (den ? (0.5 * (a - c)) / den : 0);
+    return 2 * t;
+  }
+
+  /** Strongest peak near `pos` (± range): where one vibration of the voice begins. */
+  peakNear(pos, range) {
+    const { lpBuf, mask } = this;
+    let best = pos;
+    let bestV = -Infinity;
+    const a = Math.round(pos - range);
+    const b = Math.round(pos + range);
+    for (let i = a; i <= b; i++) {
+      const v = lpBuf[i & mask];
+      if (v > bestV) { bestV = v; best = i; }
+    }
+    return best;
+  }
+
+  /** Find the vibrations (pitch marks) in the newly received audio. */
+  trackMarks() {
+    const P = this.period;
+    if (!P) {
+      this.lastMark = -1;
+      return;
+    }
+    const limit = this.n - P * 0.5; // need a little audio past a mark to place it well
+    if (this.lastMark < 0 || this.lastMark < this.n - this.L - 3 * this.pMax) {
+      // Voice just started: anchor on a peak, then walk backwards so the whole note is covered.
+      let pos = this.peakNear(this.n - 1.5 * P, P * 0.5);
+      const back = [];
+      let q = pos - P;
+      while (q > this.n - this.L - 2 * this.pMax && q > this.n - this.size + 2 * this.pMax) {
+        q = this.peakNear(q, P * 0.25);
+        back.push(q);
+        q -= P;
+      }
+      for (let i = back.length - 1; i >= 0; i--) this.marks.push({ pos: back[i], period: P });
+      this.marks.push({ pos, period: P });
+      this.lastMark = pos;
+    }
+    while (this.lastMark + P * 1.25 <= this.n) {
+      const pos = this.peakNear(this.lastMark + P, P * 0.25);
+      if (pos <= this.lastMark) break;
+      this.marks.push({ pos, period: P });
+      this.lastMark = pos;
+      if (pos > limit) break;
+    }
+    // forget marks we can no longer use
+    const oldest = this.n - this.L - 4 * this.pMax;
+    let drop = 0;
+    while (drop < this.marks.length && this.marks[drop].pos < oldest) drop++;
+    if (drop) this.marks.splice(0, drop);
+  }
+
+  nearestMark(t) {
+    const m = this.marks;
+    let best = null;
+    let bestD = Infinity;
+    for (let i = m.length - 1; i >= 0; i--) {
+      const d = Math.abs(m[i].pos - t);
+      if (d < bestD) { bestD = d; best = m[i]; } else if (m[i].pos < t) break;
+    }
+    return best && bestD < best.period * 1.2 ? best : null;
+  }
+
+  targetRatio(period) {
+    const f = sampleRate / period;
+    const sung = f * Math.pow(2, this.shift / 12);
+    const midi = 69 + 12 * Math.log2(sung / 440);
+    this.heard = midi;
+    const notes = SCALES[this.scale] || SCALES[0];
+    let best = Math.round(midi);
+    let bestD = Infinity;
+    for (let m = Math.floor(midi) - 2; m <= Math.ceil(midi) + 2; m++) {
+      if (!notes.includes((((m - this.key) % 12) + 12) % 12)) continue;
+      const d = Math.abs(m - midi);
+      if (d < bestD) { bestD = d; best = m; }
+    }
+    // Sticky: only move to a new note once clearly past the halfway point.
+    if (this.held === null || (best !== this.held && Math.abs(midi - this.held) > bestD + 0.15)) this.held = best;
+    const target = 440 * Math.pow(2, (this.held - 69) / 12);
+    const full = target / f; // exactly on the note (includes the voice's own pitch shift)
+    const natural = Math.pow(2, this.shift / 12);
+    return natural * Math.pow(full / natural, this.strength); // strength < 1 corrects only partly
+  }
+
+  /** Lay down grains (one vibration each) at the target spacing. */
+  synthesize(blockEnd) {
+    const { inBuf, outBuf, cover, mask } = this;
+    const horizon = blockEnd + this.pMax;
+    if (this.nextOut < blockEnd - 128) this.nextOut = blockEnd - 128;
+    while (this.nextOut < horizon) {
+      const t = this.nextOut;
+      const mark = this.nearestMark(t);
+      if (!mark) {
+        this.held = null;
+        this.nextOut = t + 64; // no clear pitch here: the voice passes through
+        continue;
+      }
+      const P = Math.round(mark.period);
+      const want = this.targetRatio(mark.period);
+      // Retune speed: 100% jumps straight to the note; lower glides there.
+      const k = this.strength >= 0.999 ? 1 : 0.15 + 0.6 * this.strength;
+      this.ratio += (want - this.ratio) * k;
+      const Ps = mark.period / this.ratio; // output vibration spacing
+      const gain = Math.min(1.6, Ps / mark.period);
+      const c = mark.pos;
+      const first = Math.max(-P, Math.ceil(blockEnd - 128 - t)); // never write into audio that already played
+      for (let j = first; j < P; j++) {
+        const w = 0.5 + 0.5 * Math.cos((Math.PI * j) / P); // Hann window, two vibrations wide
+        const o = (t + j) & mask;
+        outBuf[o] += inBuf[(c + j) & mask] * w * gain;
+        cover[o] += w;
+      }
+      this.nextOut = t + Ps;
+    }
+  }
+
+  process(inputs, outputs) {
+    const out = outputs[0] && outputs[0][0];
+    if (!out) return true;
+    const inp = inputs[0] && inputs[0][0];
+    const { inBuf, outBuf, cover, mask } = this;
+    const len = out.length;
+    for (let i = 0; i < len; i++) {
+      const x = inp ? inp[i] : 0;
+      inBuf[(this.n + i) & mask] = x;
+      this.lp1 += (x - this.lp1) * this.lpK; // two gentle low-pass stages: marks lock onto the
+      this.lp2 += (this.lp1 - this.lp2) * this.lpK; // main wave, not on noisy little wiggles
+      this.lpBuf[(this.n + i) & mask] = this.lp2;
+    }
+    this.n += len;
+    this.untilAnalysis -= len;
+    if (this.untilAnalysis <= 0 && this.n > 2 * this.W + 8) {
+      this.untilAnalysis = this.hop;
+      let p = this.detect();
+      // Bridge a brief dropout (one or two readings) instead of falling back to the raw voice.
+      if (!p && this.period && (this.dropouts = (this.dropouts || 0) + 1) <= 2) p = this.period;
+      if (p) this.dropouts = 0;
+      if (p && this.period) {
+        // Ignore a single octave jump (a typical detection glitch).
+        const r = p / this.period;
+        if ((r > 1.8 && r < 2.2) || (r > 0.45 && r < 0.55)) {
+          if (!this.octaveGlitch) { this.octaveGlitch = true; } else { this.period = p; this.octaveGlitch = false; }
+        } else {
+          this.period = p;
+          this.octaveGlitch = false;
+        }
+      } else {
+        this.period = p;
+      }
+    }
+    this.trackMarks();
+    const o0 = this.n - this.L - len; // output position (the voice, delayed by the look-ahead)
+    this.synthesize(o0 + len);
+    // Tell the page which note we're singing on (for the readout and Robot tune): right away when
+    // it changes, otherwise a few times a second.
+    if (this.held !== this.reported || (this.held !== null && this.n - this.reportAt > sampleRate * 0.03)) {
+      this.reported = this.held;
+      this.reportAt = this.n;
+      this.port.postMessage({ note: this.held, heard: this.heard });
+    }
+    for (let i = 0; i < len; i++) {
+      const o = (o0 + i) & mask;
+      const covered = cover[o] > 0.35 ? 1 : 0;
+      this.mix += (covered - this.mix) * 0.004; // ~5 ms crossfade in/out of the rebuilt voice
+      out[i] = this.mix * outBuf[o] + (1 - this.mix) * inBuf[o];
+      outBuf[o] = 0;
+      cover[o] = 0;
+    }
+    return true;
+  }
+}
+
+registerProcessor('ebvc-autotune', EbvcAutotune);

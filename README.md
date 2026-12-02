@@ -13,7 +13,7 @@ A free voice changer, soundboard and music mixer that runs in your browser. Use 
 ## Features
 
 - **32 built-in voices**: Deep, Demon, Zombie, Chipmunk, Elf, Robot, Cyborg, Alien, Hard Tune, Choir, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
-- **Autotune**: snaps your voice to the nearest note, from a natural polish to the robotic pop-star sound, with an optional **Robot tune** layer that sings along exactly on the notes. Pick a key and scale, and add it to any voice.
+- **Real autotune**: rebuilds your voice one vibration at a time, right on the nearest note (the same technique studio pitch correctors use), so it keeps your own tone and sounds properly autotuned. It goes from a natural polish to the hard, robotic pop-star snap. Pick a key and scale, add it to any voice, and optionally add a buzzy **Robot tune** layer.
 - **Make your own voices** with simple sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb), and share them with friends as a short code or a file.
 - **Voice library**: search and browse voices by category. Pin your favorites to the home screen, jump to a random voice, or give any voice its own key.
 - **Soundboard**: add audio files, video files (the sound is kept), YouTube clips, recordings of your mic, or 16 free built-in sounds. Trim each one, sort them into categories, and choose how each plays (start over, play on top, press again to stop, loop, or only you hear it). Loud and quiet sounds are evened out automatically.
@@ -127,7 +127,7 @@ The voice changer opens with a setup guide the first time.
 Turn on **Hear sounds & music** to hear it yourself, and turn off **Send music to the call** to keep listening without your friends hearing it. If the music sounds choppy on the call, turn off noise suppression in Discord or your call app.
 
 ### Custom voices and sharing
-- **Autotune:** try the **Hard Tune** or **Pop Star** voices, or add autotune to any voice in the editor. **Autotune** sets the strength (100% = instant, robotic snap; lower = more natural). **Tune key** and **Tune scale** pick which notes it snaps to; **Chromatic** works with anything.
+- **Autotune:** try the **Hard Tune** or **Pop Star** voices, or add autotune to any voice in the editor. **Autotune** sets the strength (100% = instant, robotic snap; lower = more natural). **Tune key** and **Tune scale** pick which notes it snaps to; **Chromatic** works with anything. It sounds best when you sing or hum. If autotune or pitch voices don't work in your browser, turn off **Settings → Audio → Smooth pitch shifter** to use the basic version.
 - **New voice** starts from scratch. Hover over any voice and click ✎ to edit it (built-in voices are saved as a copy).
 - Press **Start** and turn on **Hear myself** to hear your changes live while you edit.
 - **Copy share code** gives you a short `EBVC1:…` code. Your friends paste it into **Import / share** to get the same voice.
