@@ -140,6 +140,7 @@
     pageBackgroundDim: 0.55, // how much the theme colour covers the picture (keeps text readable)
     pageBackgroundBlur: 0, // px
     lastSeenRelease: '', // newest release notes you've opened ("New" badge on What's new)
+    discordTipSeen: false, // dismissed the "turn off Discord's noise suppression" tip
   };
 
   /** Clamp/clean any voice object (e.g. imported from a friend) into a safe, complete voice. */

@@ -12,6 +12,9 @@ Press **Hear what autotune does** under the voice name. You'll hear a voice slid
 ### I hear an echo of myself
 Turn off **Hear myself**, or use headphones.
 
+### Friends say the effect or autotune is weak, muffled or choppy
+**Using Discord? Turn off its voice processing.** In Discord, open **User Settings → Voice & Video**, set **Noise Suppression** to **None**, and turn off **Echo Cancellation** and **Automatic Gain Control**. Otherwise Discord smooths away your autotune, voice effects and music. Other call apps have similar settings.
+
 ### My voice sounds choppy or delayed
 Close other heavy tabs, and turn off **Noise suppression** in Discord. A small delay (a few hundredths of a second) is normal for pitch effects.
 

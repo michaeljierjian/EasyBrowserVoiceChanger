@@ -8,6 +8,14 @@
 
   E.RELEASES = [
     {
+      version: '2.0.5',
+      date: '2026-12-02',
+      title: 'Discord tip',
+      more: [
+        'When you go live, a tip reminds you to turn off Discord\'s Noise Suppression, Echo Cancellation and Automatic Gain Control, which otherwise smooth away your autotune, voice effects and music. Press "Got it" to hide it.',
+      ],
+    },
+    {
       version: '2.0.4',
       date: '2026-12-02',
       title: 'Autotune for every voice',

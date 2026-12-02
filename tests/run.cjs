@@ -461,6 +461,11 @@ async function studioTests(browser, base, wav) {
   await page.click('#startBtn');
   await page.waitForFunction(() => window.EBVC.studio.live.running, null, { timeout: 8000 });
   check('Start opens the mic and goes live', true);
+  await page.waitForSelector('#discordTip:not([hidden])', { timeout: 5000 }).catch(() => {});
+  check('going live shows the "turn off Discord\'s noise suppression" tip', await page.isVisible('#discordTip') && (await page.textContent('#discordTip')).includes('Noise Suppression'));
+  await page.click('#discordTipOk');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.discordTipSeen === true);
+  check('…and "Got it" hides it for good', !(await page.isVisible('#discordTip')));
   let maxOut = 0;
   for (let i = 0; i < 30; i++) {
     maxOut = Math.max(maxOut, await page.evaluate(() => window.EBVC.studio.live.engine.level('out')));

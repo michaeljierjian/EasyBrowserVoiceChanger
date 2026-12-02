@@ -492,3 +492,17 @@ dialog.news .dlg-body { max-height: calc(100vh - 170px); padding-top: 10px; }
   .release-card, .release-card:nth-of-type(even) { grid-template-columns: 1fr; }
   .release-card:nth-of-type(even) img { order: 0; }
 }
+
+/* "Turn off Discord's noise suppression" tip */
+.discord-tip {
+  position: relative; display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; padding: 12px 14px;
+  border-radius: 12px; border: 1px solid color-mix(in srgb, #f5b13d 45%, transparent);
+  background: color-mix(in srgb, #f5b13d 12%, var(--surface)); font-size: 13px; line-height: 1.5;
+  animation: tip-in 0.35s var(--ease);
+}
+.discord-tip[hidden] { display: none; }
+.discord-tip > svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: #f5b13d; }
+.discord-tip > div { flex: 1; color: var(--text); }
+.discord-tip .btn { flex: none; align-self: center; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .discord-tip { flex-wrap: wrap; } }

@@ -537,6 +537,7 @@
 
   function renderLive() {
     if (E.player) E.player.render();
+    $('discordTip').hidden = !live.running || !!settings.discordTipSeen;
     const btn = $('startBtn');
     btn.textContent = live.starting ? 'Starting…' : live.running ? 'Stop' : 'Start';
     btn.disabled = live.starting;
@@ -2074,6 +2075,7 @@
     $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !settings.micMuted }));
     $('testVoiceBtn').addEventListener('click', () => testVoice().catch((err) => toast(errText(err))));
     $('tuneDemoBtn').addEventListener('click', playTuneDemo);
+    $('discordTipOk').addEventListener('click', () => { $('discordTip').hidden = true; E.updateSettings({ discordTipSeen: true }); });
     $('pbPick').addEventListener('click', () => $('pbFile').click());
     $('pbFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; setPageBackground(f); });
     $('pbRemove').addEventListener('click', removePageBackground);

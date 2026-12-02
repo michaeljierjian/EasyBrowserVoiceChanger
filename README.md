@@ -57,6 +57,7 @@ The website is the quickest way to start. Install the extension if you want the 
 3. **Press Start**, allow the microphone, and set **Send to** to your virtual mic.
 4. **Pick a voice.**
 5. **In Discord (or any app), choose the virtual mic as your microphone.**
+6. **Using Discord? Turn off its voice processing.** In Discord, open **User Settings → Voice & Video**, set **Noise Suppression** to **None**, and turn off **Echo Cancellation** and **Automatic Gain Control**. Otherwise Discord smooths away your autotune, voice effects and music. Other call apps have similar settings.
 
 Keep the voice changer tab open while you want your voice changed. Pinning the tab helps.
 
@@ -182,6 +183,7 @@ They're saved in your browser, so use **Settings → Backup** to download a back
 
 ## Troubleshooting
 
+- **Friends say the effect or autotune is weak, muffled or choppy:** in Discord's **User Settings → Voice & Video**, set **Noise Suppression** to **None** and turn off **Echo Cancellation** and **Automatic Gain Control** (other call apps have similar settings).
 - **Apps can't hear me:** press **Start**, check that **Send to** is your virtual mic, and pick the matching microphone in the app (see the table above). Restart the app if it was open before you installed the virtual mic.
 - **"Send to" only shows a few devices (Firefox):** press **Choose…** next to it. If the virtual mic still isn't listed, fully quit and reopen Firefox.
 - **I hear an echo of myself:** turn off **Hear myself**.
