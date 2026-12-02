@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Easy Browser Voice Changer",
   "short_name": "Voice Changer",
-  "version": "1.9.0",
-  "description": "Lightweight voice changer, soundboard and music mixer for calls. Works on any website, and in any app with a virtual mic.",
+  "version": "2.0.0",
+  "description": "Voice changer with real autotune, soundboard and music player for calls. Works on any website, and in any app with a virtual mic.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

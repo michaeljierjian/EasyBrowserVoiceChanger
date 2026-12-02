@@ -9,6 +9,8 @@
  *   customVoices    – array of voice objects
  *   sounds          – array of { id, name, volume, key } (soundboard index)
  *   sound:<id>      – { mime, data } (base64 audio)
+ *   customBackgrounds – array of { id, name } (your own background sounds)
+ *   bgsound:<id>    – { mime, data } (base64 audio)
  *   cmd             – { type: 'play'|'stop', id?, n } — broadcast to every live voice changer
  */
 (() => {
@@ -99,11 +101,12 @@
   /* ---------- helpers used by every UI ---------- */
 
   E.loadState = async () => {
-    const r = await store.get(['settings', 'customVoices', 'sounds']);
+    const r = await store.get(['settings', 'customVoices', 'sounds', 'customBackgrounds']);
     return {
       settings: { ...(E.DEFAULT_SETTINGS || {}), ...(r.settings || {}) },
       customVoices: Array.isArray(r.customVoices) ? r.customVoices : [],
       sounds: Array.isArray(r.sounds) ? r.sounds : [],
+      customBackgrounds: Array.isArray(r.customBackgrounds) ? r.customBackgrounds : [],
     };
   };
 
@@ -133,6 +136,14 @@
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes.buffer;
+  };
+
+  /** Your own background sounds have ids like custombg_…; their audio is stored under bgsound:<id>. */
+  E.isCustomBackground = (id) => typeof id === 'string' && id.startsWith('custombg_');
+  E.loadBackgroundData = async (id) => {
+    const key = `bgsound:${id}`;
+    const r = await store.get(key);
+    return r[key] ? E.base64ToBuffer(r[key].data) : null;
   };
 
   E.loadSoundData = async (id) => {

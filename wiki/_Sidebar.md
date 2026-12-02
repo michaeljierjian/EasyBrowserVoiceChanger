@@ -7,6 +7,7 @@
 - [[Mic and Backgrounds]]
 - [[Soundboard]]
 - [[Sounds from YouTube]]
+- [[Music Player]]
 - [[Music]]
 - [[Settings and Shortcuts]]
 - [[Browser Extension]]

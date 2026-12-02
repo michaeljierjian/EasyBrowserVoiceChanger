@@ -1,8 +1,8 @@
 {
   "name": "easy-browser-voice-changer",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Lightweight browser voice changer, soundboard and music mixer for calls.",
+  "description": "Lightweight browser voice changer, soundboard and music player for calls.",
   "license": "MIT",
   "scripts": {
     "test": "node tests/run.cjs",

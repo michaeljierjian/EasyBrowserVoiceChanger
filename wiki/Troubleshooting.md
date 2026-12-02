@@ -6,6 +6,9 @@ Make sure the voice changer says **Live** (press Start), **Send to** is your vir
 ### "Send to" doesn't list my virtual mic (Firefox)
 Press **Choose…** next to Send to and pick it there. If it's still missing, fully quit Firefox and open it again. Firefox only sees devices that existed when it started. On Linux with Flatpak Firefox, run `flatpak kill org.mozilla.firefox` first.
 
+### Autotune doesn't seem to do anything
+Press **Hear what autotune does** under the voice name. You'll hear a voice sliding up and down, then the same voice snapped onto notes. If both sound the same, turn off **Settings → Audio → Smooth pitch shifter**. While you're live, the readout shows how much of your voice it tuned. Your own voice also reaches your ears through your head, which hides the effect, so use **Test my voice** to hear yourself the way your friends do.
+
 ### I hear an echo of myself
 Turn off **Hear myself**, or use headphones.
 

@@ -153,7 +153,9 @@ class EbvcAutotune extends AudioWorkletProcessor {
     this.maxF = 900;
     this.pMax = Math.ceil(sr / this.minF);
     this.L = 2 * this.pMax + 256; // latency: enough look-ahead for one grain either side
-    this.hop = 256;
+    // Pitch is found on a slimmed-down copy of the voice (~24 kHz), whatever the device's sample rate.
+    this.D = Math.max(1, Math.round(sr / 24000));
+    this.hop = 128 * this.D;
     this.untilAnalysis = 0;
     this.period = 0; // current input pitch period in samples (0 = no clear pitch)
     this.marks = []; // input pitch marks (sample positions), one per vibration
@@ -170,10 +172,10 @@ class EbvcAutotune extends AudioWorkletProcessor {
     this.scale = 0;
     this.strength = 1; // 1 = instant snap (hard tune)
     this.shift = 0; // extra pitch shift in semitones (the voice's own pitch setting)
-    // YIN work buffers (2x decimated)
+    // YIN work buffers (decimated by D)
     this.W = 1024;
     this.dec = new Float32Array(this.W);
-    this.df = new Float32Array(Math.ceil(this.pMax / 2) + 2);
+    this.df = new Float32Array(Math.ceil(this.pMax / this.D) + 2);
     this.port.onmessage = (e) => {
       const m = e.data || {};
       if (Number.isFinite(m.key)) this.key = m.key | 0;
@@ -181,22 +183,27 @@ class EbvcAutotune extends AudioWorkletProcessor {
       if (Number.isFinite(m.strength)) this.strength = Math.min(1, Math.max(0, m.strength));
       if (Number.isFinite(m.shift)) this.shift = m.shift;
       if (m.ping) this.port.postMessage({ pong: true });
+      if (m.stats) { this.port.postMessage({ stats: { loud: this.statLoud, tuned: this.statTuned } }); this.statLoud = this.statTuned = 0; }
     };
+    this.statLoud = 0; // blocks with voice in them…
+    this.statTuned = 0; // …and how many of those came out autotuned
   }
 
-  /** YIN pitch detection on the most recent audio (2x decimated). Returns period in samples, or 0. */
+  /** YIN pitch detection on the most recent audio (decimated by D). Returns period in samples, or 0. */
   detect() {
-    const { inBuf, mask, dec, df, W } = this;
-    const start = this.n - 2 * W;
+    const { inBuf, mask, dec, df, W, D } = this;
+    const start = this.n - D * W;
     let energy = 0;
     for (let j = 0; j < W; j++) {
-      const v = (inBuf[(start + 2 * j) & mask] + inBuf[(start + 2 * j + 1) & mask]) * 0.5;
+      let v = 0;
+      for (let k = 0; k < D; k++) v += inBuf[(start + D * j + k) & mask];
+      v /= D;
       dec[j] = v;
       energy += v * v;
     }
     if (Math.sqrt(energy / W) < 0.0015) return 0;
-    const tauMax = Math.min(df.length - 2, Math.floor(sampleRate / 2 / this.minF));
-    const tauMin = Math.max(2, Math.floor(sampleRate / 2 / this.maxF));
+    const tauMax = Math.min(df.length - 2, Math.floor(sampleRate / D / this.minF));
+    const tauMin = Math.max(2, Math.floor(sampleRate / D / this.maxF));
     const win = W - tauMax;
     let running = 0;
     df[0] = 1;
@@ -217,7 +224,7 @@ class EbvcAutotune extends AudioWorkletProcessor {
     }
     if (!tau && this.period) {
       // Keep following the current note if the best match is still near its period.
-      const expect = this.period / 2;
+      const expect = this.period / D;
       let bestT = 0;
       let bestV = Infinity;
       for (let t = Math.max(tauMin, Math.floor(expect * 0.8)); t <= Math.min(tauMax - 1, Math.ceil(expect * 1.25)); t++) {
@@ -229,7 +236,7 @@ class EbvcAutotune extends AudioWorkletProcessor {
     const a = df[tau - 1], b = df[tau], c = df[tau + 1];
     const den = a - 2 * b + c;
     const t = tau + (den ? (0.5 * (a - c)) / den : 0);
-    return 2 * t;
+    return D * t;
   }
 
   /** Strongest peak near `pos` (± range): where one vibration of the voice begins. */
@@ -361,7 +368,7 @@ class EbvcAutotune extends AudioWorkletProcessor {
     }
     this.n += len;
     this.untilAnalysis -= len;
-    if (this.untilAnalysis <= 0 && this.n > 2 * this.W + 8) {
+    if (this.untilAnalysis <= 0 && this.n > this.D * this.W + 8) {
       this.untilAnalysis = this.hop;
       let p = this.detect();
       // Bridge a brief dropout (one or two readings) instead of falling back to the raw voice.
@@ -390,6 +397,9 @@ class EbvcAutotune extends AudioWorkletProcessor {
       this.reportAt = this.n;
       this.port.postMessage({ note: this.held, heard: this.heard });
     }
+    let level = 0;
+    for (let i = 0; i < len; i++) { const x = inBuf[(o0 + i) & mask]; level += x * x; }
+    if (level / len > 1e-5) { this.statLoud++; if (this.mix > 0.5) this.statTuned++; }
     for (let i = 0; i < len; i++) {
       const o = (o0 + i) & mask;
       const covered = cover[o] > 0.35 ? 1 : 0;

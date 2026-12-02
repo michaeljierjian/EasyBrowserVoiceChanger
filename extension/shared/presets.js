@@ -134,6 +134,10 @@
     theme: 'dark', // 'dark' | 'light' | 'auto'
     animations: true,
     compactView: false,
+    pageBackground: 0, // your own background picture (0 = none; otherwise when it was set, so every tab reloads it)
+    pageBackgroundDim: 0.55, // how much the theme colour covers the picture (keeps text readable)
+    pageBackgroundBlur: 0, // px
+    lastSeenRelease: '', // newest release notes you've opened ("New" badge on What's new)
   };
 
   /** Clamp/clean any voice object (e.g. imported from a friend) into a safe, complete voice. */

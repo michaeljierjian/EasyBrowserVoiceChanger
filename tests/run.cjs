@@ -27,7 +27,7 @@ function check(name, ok, detail = '') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function serve() {
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json' };
   const server = http.createServer((req, res) => {
     const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -333,6 +333,38 @@ async function engineTests(page) {
     };
     return { off: onNote(await render({})), hard: onNote(await render({ autotune: 1 })) };
   });
+  const demo = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const { buffer, real } = await E.renderTuneDemo({ autotune: 1 });
+    const d = buffer.getChannelData(0); const sr = buffer.sampleRate; const half = Math.floor(sr * 3.4);
+    const onNote = (x) => {
+      let on = 0, n = 0;
+      for (let s = Math.floor(sr * 0.3); s + 2048 < Math.floor(sr * 2.9); s += 960) {
+        const w = x.subarray(s, s + 2048); let best = 0, lagB = 0;
+        for (let lag = 140; lag <= 340; lag++) { let a = 0; for (let k = 0; k < 2048 - lag; k++) a += w[k] * w[k + lag]; if (a > best) { best = a; lagB = lag; } }
+        if (!lagB) continue; n++;
+        const m = 69 + 12 * Math.log2(sr / lagB / 440); if (Math.abs(m - Math.round(m)) * 100 < 15) on++;
+      }
+      return on / (n || 1);
+    };
+    return { real, plain: onNote(d.subarray(0, half)), tuned: onNote(d.subarray(half + Math.floor(sr * 0.5))) };
+  });
+  const demo96 = await page.evaluate(async () => {
+    const { buffer, real } = await window.EBVC.renderTuneDemo({ autotune: 1 }, 96000);
+    const d = buffer.getChannelData(0); const sr = buffer.sampleRate; const half = Math.floor(sr * 3.4);
+    const x = d.subarray(half + Math.floor(sr * 0.5));
+    let on = 0, n = 0;
+    for (let s = Math.floor(sr * 0.3); s + 4096 < Math.floor(sr * 2.9); s += 1920) {
+      const w = x.subarray(s, s + 4096); let best = 0, lagB = 0;
+      for (let lag = Math.floor(sr / 340); lag <= Math.ceil(sr / 140); lag++) { let a = 0; for (let k = 0; k < 4096 - lag; k += 2) a += w[k] * w[k + lag]; if (a > best) { best = a; lagB = lag; } }
+      if (!lagB) continue; n++;
+      const m = 69 + 12 * Math.log2(sr / lagB / 440); if (Math.abs(m - Math.round(m)) * 100 < 15) on++;
+    }
+    return { real, tuned: on / (n || 1) };
+  });
+  check('real autotune works at any sample rate (96 kHz)', demo96.real && demo96.tuned > 0.7, `${Math.round(demo96.tuned * 100)}% on a note`);
+  check('the autotune example: a sliding voice, then the same voice snapped onto notes', demo.real && demo.tuned > 0.7 && demo.plain < 0.5,
+    `${Math.round(demo.plain * 100)}% → ${Math.round(demo.tuned * 100)}% on a note (real autotune: ${demo.real})`);
   check('real autotune puts a natural voice right on the notes', psola.hard > 0.7 && psola.off < 0.4,
     `within 10¢ of a note: ${Math.round(psola.off * 100)}% natural → ${Math.round(psola.hard * 100)}% with autotune`);
   check('"Robot tune" sings along exactly on the notes', glide.robot > 0.8, `${Math.round(glide.robot * 100)}% on a note`);
@@ -730,6 +762,17 @@ async function studioTests(browser, base, wav) {
   await page.waitForSelector('#tuneStatus:not([hidden])', { timeout: 4000 });
   check('a live autotune readout shows what it hears', (await page.textContent('#tuneStatus')).startsWith('Autotune:'), await page.textContent('#tuneStatus'));
   check('Hard Tune uses the real autotune', await page.evaluate(() => window.EBVC.studio.live.engine.chain.usesAutotuner));
+  check('the real autotune answers a health check', await page.evaluate(async () => {
+    const s = await window.EBVC.studio.live.engine.chain.autotuneStats();
+    return !!s && Number.isFinite(s.loud) && Number.isFinite(s.tuned);
+  }));
+  check('an autotune voice offers "Hear what autotune does"', await page.isVisible('#tuneDemoBtn'));
+  await page.click('#tuneDemoBtn');
+  await page.waitForFunction(() => document.getElementById('tuneDemoBtn').textContent.startsWith('■'), null, { timeout: 8000 });
+  check('…which plays the example', true);
+  await page.click('#tuneDemoBtn');
+  await page.waitForFunction(() => document.getElementById('tuneDemoBtn').textContent.startsWith('▶'), null, { timeout: 4000 });
+  check('…and can be stopped', true);
   await page.evaluate(() => window.EBVC.studio.openSettings('audio'));
   await page.click('label:has(#smoothPitch)');
   await page.waitForFunction(() => window.EBVC.studio.live.running && window.EBVC.studio.live.engine && !window.EBVC.studio.live.engine.chain.usesWorklet, null, { timeout: 8000 });
@@ -956,6 +999,144 @@ async function studioTests(browser, base, wav) {
   check('hold-for-effect: the effect is only on while the key is held', fxIdle < 0.05 && fxHeld > 0.95 && fxAfter < 0.05, `${fxIdle.toFixed(2)} → ${fxHeld.toFixed(2)} → ${fxAfter.toFixed(2)}`);
   await page.evaluate(() => window.EBVC.updateSettings({ shortcuts: { ...window.EBVC.DEFAULT_SETTINGS.shortcuts } }));
 
+  // ---------- Music player ----------
+  console.log('\nMusic player');
+  const songA = path.join(os.tmpdir(), 'ebvc-test-song-a.wav');
+  const songB = path.join(os.tmpdir(), 'ebvc-test-song-b.wav');
+  writeTestWav(songA, 30, 440);
+  writeTestWav(songB, 20, 550);
+  const pstate = () => page.evaluate(() => window.EBVC.player.state);
+  await page.setInputFiles('#songFile', [songA, songB]);
+  await page.waitForFunction(() => window.EBVC.player.state.songs.length === 2, null, { timeout: 15000 });
+  let pl = await pstate();
+  check('songs can be added to the music player (with a waveform)', pl.songs.every((s) => s.hasWave && s.duration > 19), JSON.stringify(pl.songs.map((s) => [s.name, Math.round(s.duration)])));
+  check('…and are listed in the playlist', (await page.locator('#playlist .song').count()) === 2 && (await page.textContent('#playlist .song .song-name')) === 'ebvc-test-song-a');
+  check('…and kept in this browser', await page.evaluate(async () => (await window.EBVC.media.get('songs')).length === 2 && !!(await window.EBVC.media.getFile((await window.EBVC.media.get('songs'))[0].id))));
+  await page.click('#plPlay');
+  await page.waitForFunction(() => window.EBVC.player.state.playing && window.EBVC.player.state.time > 0.3, null, { timeout: 5000 });
+  check('Play plays the song', true);
+  check('…and while the voice changer is on, it goes into the call too', (await pstate()).routed && (await page.textContent('#npSub')).includes('into the call'));
+  await page.evaluate(() => window.EBVC.updateSettings({ micMuted: true }));
+  await sleep(700);
+  const songOut = await page.evaluate(() => window.EBVC.studio.live.engine.level('out'));
+  await page.evaluate(() => window.EBVC.updateSettings({ micMuted: false }));
+  check('…you can hear the song on the call', songOut > 0.1, `out level ${songOut.toFixed(2)}`);
+  let t0 = (await pstate()).time;
+  await page.click('#plFwd');
+  let t1 = (await pstate()).time;
+  check('forward 10 seconds', t1 - t0 > 9 && t1 - t0 < 11.5, `${t0.toFixed(1)} → ${t1.toFixed(1)}`);
+  await page.click('#plBack');
+  let t2 = (await pstate()).time;
+  check('back 10 seconds', t1 - t2 > 8.5 && t1 - t2 < 11, `${t1.toFixed(1)} → ${t2.toFixed(1)}`);
+  await page.locator('#sec-player').scrollIntoViewIfNeeded();
+  const wbox = await page.locator('#plWave').boundingBox();
+  await page.mouse.click(wbox.x + wbox.width * 0.5, wbox.y + wbox.height / 2);
+  t0 = (await pstate()).time;
+  check('clicking the waveform jumps there', Math.abs(t0 - 15) < 1.5, `${t0.toFixed(1)}s (wanted 15)`);
+  await page.focus('#plWave');
+  await page.keyboard.press('ArrowRight');
+  t1 = (await pstate()).time;
+  check('arrow keys on the waveform skip 5 seconds', t1 - t0 > 4 && t1 - t0 < 6.5, `${t0.toFixed(1)} → ${t1.toFixed(1)}`);
+  await page.click('#plPlay');
+  await page.waitForFunction(() => !window.EBVC.player.state.playing);
+  check('Pause pauses it', (await page.getAttribute('#plPlay', 'aria-label')) === 'Play');
+  await page.click('#plNext');
+  await page.waitForFunction(() => window.EBVC.player.state.index === 1 && window.EBVC.player.state.playing, null, { timeout: 5000 });
+  check('Next plays the next song', true);
+  await page.click('#plPrev');
+  await page.waitForFunction(() => window.EBVC.player.state.index === 0, null, { timeout: 5000 });
+  check('Previous goes back a song', true);
+  await page.selectOption('#plRate', '1.5');
+  check('speed can be changed', (await pstate()).prefs.rate === 1.5);
+  await page.selectOption('#plRate', '1');
+  const loops = [];
+  for (let i = 0; i < 3; i++) { await page.click('#plLoop'); loops.push((await pstate()).prefs.loop); }
+  check('repeat cycles: this song → off → whole playlist', loops.join(',') === 'one,off,all', loops.join(','));
+  await page.click('#plShuffle');
+  check('shuffle switches on', (await pstate()).prefs.shuffle && (await page.getAttribute('#plShuffle', 'aria-pressed')) === 'true');
+  await page.click('#plShuffle');
+  await page.evaluate(() => window.EBVC.updateSettings({ musicToCall: false }));
+  await page.waitForFunction(() => document.getElementById('npSub').textContent.includes('Only you'), null, { timeout: 4000 });
+  check('with "Send music to the call" off, it says only you hear it', true);
+  await page.evaluate(() => window.EBVC.updateSettings({ musicToCall: true }));
+  await page.evaluate(() => window.EBVC.studio.stop());
+  await sleep(300);
+  check('stopping the voice changer keeps the song playing (just for you)', (await pstate()).playing && !(await pstate()).routed);
+  await page.evaluate(() => window.EBVC.studio.start());
+  await page.waitForFunction(() => window.EBVC.studio.live.running && window.EBVC.player.state.routed, null, { timeout: 8000 });
+  check('…and starting it again sends it back into the call', (await pstate()).playing);
+  await page.evaluate(() => window.EBVC.player.pause());
+  await page.locator('#playlist .song').nth(1).hover();
+  await page.click('#playlist .song >> nth=1 >> .song-del');
+  await page.waitForFunction(() => window.EBVC.player.state.songs.length === 1 && document.querySelectorAll('#playlist .song').length === 1, null, { timeout: 5000 });
+  check('a song can be removed', true);
+
+  // ---------- Your own backgrounds ----------
+  console.log('\nYour own backgrounds');
+  await page.setInputFiles('#bgFile', songB);
+  await page.waitForSelector('#bgGrid .bg-card.custom', { timeout: 10000 });
+  const myBg = await page.getAttribute('#bgGrid .bg-card.custom', 'data-bg');
+  await page.waitForFunction((id) => { const e = window.EBVC.studio.live.engine; return e.bg.id === id && !!e.bg.src; }, myBg, { timeout: 8000 });
+  check('your own sound can be a background (and plays under your voice)', /^custombg_/.test(myBg));
+  check('…it is picked straight away', (await page.getAttribute('#bgGrid .bg-card.custom', 'aria-checked')) === 'true');
+  await page.click('#bgGrid [data-bg="rain"]');
+  await page.click('#bgGrid .bg-card.custom');
+  await page.waitForFunction((id) => { const e = window.EBVC.studio.live.engine; return e.bg.id === id && !!e.bg.src; }, myBg, { timeout: 8000 });
+  check('…and can be picked again later', true);
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#bgGrid .bg-card.custom').hover();
+  await page.click('#bgGrid .bg-card.custom .bg-del');
+  await page.waitForFunction(() => !document.querySelector('#bgGrid .bg-card.custom'), null, { timeout: 5000 });
+  check('removing it switches the background off and deletes it', await page.evaluate(async () => {
+    const all = await window.EBVC.store.get(null);
+    return all.settings.backgroundId === 'none' && !Object.keys(all).some((k) => k.startsWith('bgsound:')) && window.EBVC.studio.live.engine.bg.id === 'none';
+  }));
+
+  // ---------- Background picture ----------
+  console.log('\nBackground picture');
+  await page.evaluate(() => window.EBVC.studio.openSettings('appearance'));
+  await page.setInputFiles('#pbFile', path.join(EXT, 'icons/icon-128.png'));
+  await page.waitForFunction(() => document.documentElement.dataset.bgimage === 'on', null, { timeout: 8000 });
+  check('a picture can be set as the page background', (await page.evaluate(() => getComputedStyle(document.getElementById('pageBgImg')).backgroundImage)).includes('blob:'));
+  await page.evaluate(() => { const i = document.getElementById('pageBackgroundDim'); i.value = '0.8'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('pageBg'), '::after').opacity === '0.8');
+  check('Dim covers it with the theme colour', true);
+  await page.evaluate(() => { const i = document.getElementById('pageBackgroundBlur'); i.value = '10'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('pageBgImg')).filter.includes('blur(10px)'));
+  check('Blur softens it', true);
+  await page.click('#themeSeg [data-theme="light"]');
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  const lightBg = await page.evaluate(() => ({ on: document.documentElement.dataset.bgimage, surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(), over: getComputedStyle(document.getElementById('pageBg'), '::after').backgroundColor }));
+  check('it works with the light theme too', lightBg.on === 'on' && lightBg.surface.startsWith('rgba(255, 255, 255') && lightBg.over === 'rgb(244, 244, 248)', JSON.stringify(lightBg));
+  await page.click('#themeSeg [data-theme="dark"]');
+  await page.click('#pbRemove');
+  await page.waitForFunction(() => document.documentElement.dataset.bgimage === 'off', null, { timeout: 5000 });
+  check('Remove takes the picture away', await page.evaluate(async () => !(await window.EBVC.media.getFile('pageBackground'))));
+  await page.click('#settingsDlg .dlg-foot button:has-text("Done")');
+
+  // ---------- What's new ----------
+  console.log("\nWhat's new");
+  await page.evaluate(() => window.EBVC.updateSettings({ lastSeenRelease: '' }));
+  await page.waitForSelector('#newsBadge:not([hidden])', { timeout: 4000 });
+  check('a "New" badge shows until you open What\'s new', true);
+  const appVersion = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8')).version;
+  await page.click('#newsBtn');
+  await page.waitForSelector('#newsDlg[open] .release');
+  const news = await page.evaluate(async () => {
+    const imgs = [...document.querySelectorAll('#newsDlg .release-card img')];
+    const loaded = await Promise.all(imgs.map((i) => fetch(i.src).then((r) => r.ok && (r.headers.get('content-type') || '').includes('image')).catch(() => false)));
+    return { first: document.querySelector('#newsDlg .release-ver').textContent, releases: document.querySelectorAll('#newsDlg .release').length, imgs: imgs.length, loaded: loaded.every(Boolean) };
+  });
+  check('What\'s new shows this version first', news.first === `v${appVersion}`, `${news.first} (app ${appVersion})`);
+  check('…with pictures', news.imgs >= 4 && news.loaded, `${news.imgs} pictures, all load: ${news.loaded}`);
+  check('…and the older releases', news.releases >= 5);
+  await page.click('#newsDlg .release-card img >> nth=0');
+  check('pictures can be viewed bigger', await page.isVisible('#newsZoom'));
+  await page.click('#newsZoom');
+  await page.click('#newsDlg .dlg-foot button:has-text("Done")');
+  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.lastSeenRelease === window.EBVC.RELEASES[0].version);
+  check('…and the badge goes away once seen', !(await page.isVisible('#newsBadge')));
+
   if (SHOTS) {
     await page.evaluate(() => window.EBVC.studio.stop());
     await sleep(400);
@@ -1008,7 +1189,7 @@ async function updateTests(browser, base) {
     check('your own system is marked', (await g.locator('.os.mine').count()) === 1 && (await g.locator('.os.mine .yours').isVisible()));
     await g.evaluate(() => document.querySelector('#music').scrollIntoView());
     await sleep(300);
-    check('the side menu highlights the section you\'re reading', (await g.textContent('.toc a.active')) === 'Music');
+    check('the side menu highlights the section you\'re reading', (await g.textContent('.toc a.active')) === 'Music from other apps');
     await g.evaluate(() => document.querySelector('#mic-linux').scrollIntoView());
     await sleep(300);
     check('…including the system boxes (and their parent section)',
@@ -1057,8 +1238,8 @@ async function updateTests(browser, base) {
   ctx = await browser.newContext();
   await ctx.route('**/extension/manifest.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '9.9.9' }) }));
   page = await ctx.newPage();
-  loads = 0;
-  page.on('load', () => loads++);
+  loads = 0; // page loads (counted as navigations: a reload can start before the first load event)
+  page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads++; });
   await page.goto(`${base}/extension/studio/studio.html`);
   for (let i = 0; i < 30 && loads < 2; i++) await sleep(200); // a busy machine can take a moment
   await sleep(1500); // …and then it must not reload again
@@ -1145,6 +1326,19 @@ async function extensionTests(base, wav) {
   await popup.click('#stopBtn');
   await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.playing.size === 0, null, { timeout: 4000 });
   check('Stop in the popup stops it in the call', true);
+
+  // Your own background sound, uploaded in the Studio, plays on the call too.
+  await studio.setInputFiles('#bgFile', wav);
+  await studio.waitForSelector('#bgGrid .bg-card.custom', { timeout: 10000 });
+  const extBg = await studio.getAttribute('#bgGrid .bg-card.custom', 'data-bg');
+  await call.waitForFunction((bgId) => { const e = [...window.EBVC.__sessions][0].engine; return e.bg.id === bgId && !!e.bg.src; }, extBg, { timeout: 8000 });
+  check('your own background plays on the call (website mode)', true);
+  await popup.reload();
+  await popup.waitForSelector('#bgSelect option', { state: 'attached' });
+  await popup.waitForFunction((bgId) => !!document.querySelector(`#bgSelect option[value="${bgId}"]`), extBg, { timeout: 4000 });
+  check('…and the popup lists it', (await popup.locator(`#bgSelect option[value="${extBg}"]`).count()) === 1);
+  await popup.selectOption('#bgSelect', 'none');
+  await call.waitForFunction(() => [...window.EBVC.__sessions][0].engine.bg.id === 'none', null, { timeout: 4000 });
 
   await studio.evaluate(() => window.EBVC.studio.openSettings('shortcuts'));
   await studio.waitForSelector('#browserShortcuts .set-row');

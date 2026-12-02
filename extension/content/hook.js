@@ -152,6 +152,13 @@
     for (const se of sessions) se.engine.setMusic(null);
   }
 
+  /* ---------- your own background sounds (sent once by the bridge) ---------- */
+  const customBackgrounds = new Map(); // id → ArrayBuffer
+  E.loadBackgroundData = async (id) => {
+    const data = customBackgrounds.get(id);
+    return data ? data.slice(0) : null; // a copy: decoding uses up the buffer it's given
+  };
+
   /* ---------- messages from the extension ---------- */
   window.addEventListener('message', (e) => {
     if (e.source !== window) return;
@@ -159,6 +166,7 @@
     if (!m || m.ebvc !== 'to-page') return;
     if (m.type === 'state') {
       if (m.workletUrl && !E.PITCH_WORKLET_URL) E.PITCH_WORKLET_URL = m.workletUrl;
+      if (m.background && m.background.buffer instanceof ArrayBuffer) customBackgrounds.set(m.background.id, m.background.buffer);
       const settings = { ...E.DEFAULT_SETTINGS, ...m.settings };
       state = { settings, voice: E.findVoice(settings.voiceId, m.customVoice ? [E.normalizeVoice(m.customVoice)] : []) };
       waiters.splice(0).forEach((r) => r(state));

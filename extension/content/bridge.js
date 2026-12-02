@@ -16,6 +16,7 @@
   let sounds = [];
   let lastPlay = null;
   const sentSounds = new Set();
+  const sentBackgrounds = new Set();
 
   const post = (msg) => window.postMessage({ ebvc: 'to-page', ...msg }, '*'); // plain copy (works in every browser)
 
@@ -26,7 +27,17 @@
     const customVoice = st.customVoices.find((v) => v.id === settings.voiceId) || null; // only the active one
     let workletUrl = '';
     try { workletUrl = E.ext.runtime.getURL('shared/pitch-worklet.js'); } catch (_) { /* extension reloaded */ }
-    post({ type: 'state', settings, customVoice, workletUrl });
+    // Your own background sound: send its audio once (the built-in ones are made on the page).
+    let background = null;
+    const bgId = settings.backgroundId;
+    if (E.isCustomBackground(bgId) && !sentBackgrounds.has(bgId)) {
+      const buffer = await E.loadBackgroundData(bgId).catch(() => null);
+      if (buffer) {
+        background = { id: bgId, buffer };
+        sentBackgrounds.add(bgId);
+      }
+    }
+    post({ type: 'state', settings, customVoice, workletUrl, background });
   }
 
   async function handleCommand(cmd) {
@@ -46,6 +57,7 @@
 
   E.store.onChanged((changes) => {
     if (subscribed && (changes.settings || changes.customVoices || changes.sounds)) sendState();
+    for (const k of Object.keys(changes)) if (k.startsWith('bgsound:') && !changes[k].newValue) sentBackgrounds.delete(k.slice(8));
     if (changes.cmd && changes.cmd.newValue) handleCommand(changes.cmd.newValue);
   });
 

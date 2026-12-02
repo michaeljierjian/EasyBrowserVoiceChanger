@@ -46,6 +46,7 @@
   let settings = { ...E.DEFAULT_SETTINGS };
   let customVoices = [];
   let sounds = [];
+  let customBackgrounds = []; // your own background sounds: { id, name }
   let devices = [];
   const pickedOutputs = new Map(); // label → deviceId (Firefox's selectAudioOutput)
 
@@ -209,6 +210,7 @@
     icon.textContent = '';
     icon.append(svgIcon(look.icon));
     $('hero').style.setProperty('--hue', look.hue);
+    $('tuneDemoBtn').hidden = !(settings.enabled && v.autotune > 0.005);
     if (heroVoiceId !== null && heroVoiceId !== v.id) {
       const box = $('heroVoice').parentElement;
       box.classList.remove('hero-voice-change');
@@ -363,24 +365,162 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', String(on));
     }
+    applyPageBackground();
+    if (E.refreshNewsBadge) E.refreshNewsBadge();
   }
 
+  /* ---------- your own background picture ---------- */
+  let pageBg = { stamp: 0, url: '' };
+  async function applyPageBackground() {
+    const root = document.documentElement;
+    const stamp = settings.pageBackground || 0;
+    if (stamp !== pageBg.stamp) {
+      pageBg.stamp = stamp;
+      if (pageBg.url) URL.revokeObjectURL(pageBg.url);
+      pageBg.url = '';
+      const blob = stamp ? await E.media.getFile('pageBackground').catch(() => null) : null;
+      if (stamp !== pageBg.stamp) return; // changed again meanwhile
+      if (blob) pageBg.url = URL.createObjectURL(blob);
+      $('pageBgImg').style.backgroundImage = pageBg.url ? `url("${pageBg.url}")` : '';
+      $('pbPreview').style.backgroundImage = pageBg.url ? `url("${pageBg.url}")` : '';
+    }
+    const on = !!pageBg.url;
+    root.dataset.bgimage = on ? 'on' : 'off';
+    const dim = Number.isFinite(settings.pageBackgroundDim) ? settings.pageBackgroundDim : 0.55;
+    const blur = Number.isFinite(settings.pageBackgroundBlur) ? settings.pageBackgroundBlur : 0;
+    $('pageBg').style.setProperty('--pb-dim', String(dim));
+    $('pageBg').style.setProperty('--pb-blur', `${blur}px`);
+    $('pbRemove').hidden = !on;
+    $('pbPick').textContent = on ? 'Change picture' : 'Choose picture';
+    for (const r of document.querySelectorAll('.pb-adjust')) r.hidden = !on;
+    for (const [id, v, text] of [['pageBackgroundDim', dim, `${Math.round(dim * 100)}%`], ['pageBackgroundBlur', blur, `${blur}px`]]) {
+      const input = $(id);
+      if (document.activeElement !== input) input.value = v;
+      setFill(input);
+      input.nextElementSibling.textContent = text;
+    }
+  }
+
+  /** Big photos are scaled down (max 2560 px) so the page stays quick. */
+  async function shrinkImage(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size < 3 * 1024 * 1024) return file;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * scale));
+      c.height = Math.max(1, Math.round(bmp.height * scale));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/webp', 0.86));
+      return blob && blob.size ? blob : file;
+    } catch (_) {
+      return file;
+    }
+  }
+
+  async function setPageBackground(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('Pick an image (JPG, PNG, WebP, GIF…).'); return; }
+    try {
+      await E.media.putFile('pageBackground', await shrinkImage(file));
+      await E.updateSettings({ pageBackground: Date.now() });
+      toast('Background picture set. Use Dim and Blur to fine-tune it.');
+    } catch (err) {
+      toast(`Couldn't use that picture: ${errText(err)}`);
+    }
+  }
+
+  async function removePageBackground() {
+    await E.media.removeFile('pageBackground').catch(() => {});
+    await E.updateSettings({ pageBackground: 0 });
+    toast('Background picture removed.');
+  }
+
+  const CUSTOM_BG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+  const UPLOAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
   function renderBackgrounds() {
     const grid = $('bgGrid');
     const cur = settings.backgroundId || 'none';
-    if (!grid.children.length) {
+    const want = [...E.BACKGROUNDS.map((b) => b.id), ...customBackgrounds.map((b) => b.id), '+'].join('|');
+    if (grid.dataset.cards !== want) {
+      grid.dataset.cards = want;
+      grid.textContent = '';
       for (const b of E.BACKGROUNDS) {
         const card = el('button', { class: 'bg-card', type: 'button', role: 'radio', 'data-bg': b.id, icon: BG_ICON[b.id] || BG_ICON.none,
           onclick: () => E.updateSettings({ backgroundId: b.id }) }, b.name);
         card.style.setProperty('--hue', BG_HUE[b.id] || 220);
         grid.append(card);
       }
+      for (const b of customBackgrounds) {
+        const del = el('span', { class: 'bg-del', role: 'button', tabindex: '0', title: `Remove “${b.name}”`, 'aria-label': `Remove ${b.name}`, icon: ICON.trash,
+          onclick: (e) => { e.stopPropagation(); removeBackground(b.id); },
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); removeBackground(b.id); } } });
+        const card = el('button', { class: 'bg-card custom', type: 'button', role: 'radio', 'data-bg': b.id, icon: CUSTOM_BG_ICON, title: b.name,
+          onclick: () => E.updateSettings({ backgroundId: b.id }) }, el('span', { class: 'bg-name' }, b.name), del);
+        card.style.setProperty('--hue', 300);
+        grid.append(card);
+      }
+      const add = el('button', { class: 'bg-card add', type: 'button', id: 'addBgBtn', icon: UPLOAD_ICON, title: 'Use your own sound as a background (it loops under your voice)',
+        onclick: () => $('bgFile').click() }, 'Your own…');
+      add.style.setProperty('--hue', 250);
+      grid.append(add);
     }
     for (const c of grid.children) {
+      if (!c.dataset.bg) continue;
       const on = c.dataset.bg === cur;
       c.classList.toggle('active', on);
       c.setAttribute('aria-checked', String(on));
     }
+  }
+
+  const MAX_BG_SECONDS = 180;
+  /** Add your own background sound. Small files are kept as they are; big ones become a 3-minute mono loop. */
+  async function addBackgroundFile(file) {
+    if (!file) return;
+    if (!/^(audio|video)\//.test(file.type) && !/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba|webm|mp4|m4v|mov|mkv)$/i.test(file.name)) {
+      toast('Pick an audio file (MP3, WAV, OGG, M4A, FLAC…).');
+      return;
+    }
+    const btn = $('addBgBtn');
+    if (btn) btn.classList.add('busy');
+    try {
+      const bytes = await file.arrayBuffer();
+      let buffer;
+      try {
+        buffer = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(bytes.slice(0));
+      } catch (_) {
+        toast(`“${file.name}” can't be played in this browser.`);
+        return;
+      }
+      const keep = /^audio\//.test(file.type) && file.size <= MAX_SOUND_MB * 1024 * 1024;
+      const data = keep
+        ? { mime: file.type, data: E.bufferToBase64(bytes) }
+        : { mime: 'audio/wav', data: E.bufferToBase64(encodeWav(buffer, 0, Math.min(MAX_BG_SECONDS, buffer.duration))) };
+      const id = E.uid('custombg');
+      const name = file.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim().slice(0, 32) || 'My background';
+      await E.store.set({ [`bgsound:${id}`]: data });
+      const r = await E.store.get('customBackgrounds');
+      const list = Array.isArray(r.customBackgrounds) ? r.customBackgrounds : [];
+      await E.store.set({ customBackgrounds: [...list, { id, name }] });
+      await E.updateSettings({ backgroundId: id });
+      toast(`“${name}” is now your background${keep || buffer.duration <= MAX_BG_SECONDS ? '' : ' (the first 3 minutes, looped)'}.`);
+    } catch (err) {
+      toast(`Couldn't add that background: ${errText(err)}`);
+    } finally {
+      if (btn) btn.classList.remove('busy');
+    }
+  }
+
+  async function removeBackground(id) {
+    const b = customBackgrounds.find((x) => x.id === id);
+    if (!b || !confirm(`Remove the background “${b.name}”?`)) return;
+    const r = await E.store.get('customBackgrounds');
+    const list = (Array.isArray(r.customBackgrounds) ? r.customBackgrounds : []).filter((x) => x.id !== id);
+    if (settings.backgroundId === id) await E.updateSettings({ backgroundId: 'none' });
+    await E.store.set({ customBackgrounds: list });
+    await E.store.remove(`bgsound:${id}`);
+    if (live.ctx) E.forgetSound(live.ctx, `bg:${id}`);
+    toast(`Removed “${b.name}”.`);
   }
   const SLIDERS = ['voiceVolume', 'musicVolume', 'soundVolume', 'monitorVolume', 'backgroundVolume'];
 
@@ -396,6 +536,7 @@
   };
 
   function renderLive() {
+    if (E.player) E.player.render();
     const btn = $('startBtn');
     btn.textContent = live.starting ? 'Starting…' : live.running ? 'Stop' : 'Start';
     btn.disabled = live.starting;
@@ -559,6 +700,7 @@
       live.ctx = ctx;
       live.engine = engine;
       applyToEngine();
+      if (E.player) E.player.attach(engine); // songs keep playing, now into the call too
       engine.setMonitor(true);
       await openMic();
       live.out = new Audio();
@@ -587,6 +729,7 @@
       live.out.pause();
       live.out.srcObject = null;
     }
+    if (E.player) E.player.detach(); // songs keep playing, just to you
     if (live.engine) live.engine.dispose();
     if (live.ctx) live.ctx.close().catch(() => {});
     Object.assign(live, { running: false, ctx: null, engine: null, mic: null, out: null });
@@ -719,12 +862,56 @@
     const st = chain.tuneStatus;
     const fresh = st.heard !== null && live.ctx.currentTime - st.at < 0.4;
     const shifter = chain.usesAutotuner ? 'real autotune' : chain.usesWorklet ? 'smooth shifter' : 'basic shifter';
-    if (!chain.tuning) box.textContent = `Autotune isn't running (${shifter})`;
-    else if (!fresh) box.textContent = `Autotune: listening… sing or hum a note (${shifter})`;
+    // Every couple of seconds, ask the real autotune how much of your voice it actually tuned.
+    if (chain.usesAutotuner && !tuneHealth.asking && performance.now() - tuneHealth.at > 2000) {
+      tuneHealth.asking = true;
+      chain.autotuneStats().then((s) => {
+        tuneHealth.asking = false;
+        tuneHealth.at = performance.now();
+        tuneHealth.silent = s === null ? tuneHealth.silent + 1 : 0;
+        if (s && s.loud > 20) tuneHealth.pct = Math.round((100 * s.tuned) / s.loud);
+        else if (s) tuneHealth.pct = null;
+      });
+    }
+    if (!chain.usesAutotuner) { tuneHealth.pct = null; tuneHealth.silent = 0; }
+    const pct = tuneHealth.pct !== null ? ` · ${tuneHealth.pct}% of your voice tuned` : '';
+    if (tuneHealth.silent >= 2) box.textContent = 'Autotune isn\'t responding in this browser. Turn off Settings → Audio → Smooth pitch shifter to use the basic version.';
+    else if (!chain.tuning && !chain.usesAutotuner) box.textContent = `Autotune isn't running (${shifter})`;
+    else if (!fresh) box.textContent = `Autotune: listening… sing or hum a note (${shifter}${pct})`;
     else {
       const cents = Math.round((st.heard - st.note) * 100);
       const robot = v.tuneRobot > 0.005 ? ` · robot tune ${Math.round(v.tuneRobot * 100)}%` : '';
-      box.textContent = `Autotune: you sang ${NOTE(st.heard)} (${cents > 0 ? '+' : ''}${cents}¢) → snapping to ${NOTE(st.note)}${robot} (${shifter})`;
+      box.textContent = `Autotune: you sang ${NOTE(st.heard)} (${cents > 0 ? '+' : ''}${cents}¢) → snapping to ${NOTE(st.note)}${robot} (${shifter}${pct})`;
+    }
+  }
+  const tuneHealth = { at: 0, asking: false, pct: null, silent: 0 };
+
+  let tuneDemo = null;
+  /** Plays a voice sliding up and down, first as it is, then through this voice's autotune. */
+  async function playTuneDemo() {
+    const btn = $('tuneDemoBtn');
+    if (tuneDemo) { tuneDemo.stop(); return; }
+    btn.disabled = true;
+    btn.textContent = 'Preparing…';
+    try {
+      const v = editing ? { ...currentVoice(), ...editing.draft } : currentVoice();
+      const { buffer, real } = await E.renderTuneDemo(v);
+      const ctx = new AudioContext();
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination); // your speakers/headphones only, never the call
+      const stop = () => { try { src.stop(); } catch (_) { /* already stopped */ } };
+      tuneDemo = { stop };
+      src.onended = () => { tuneDemo = null; ctx.close(); btn.textContent = '▶ Hear what autotune does'; };
+      src.start();
+      btn.disabled = false;
+      btn.textContent = '■ Stop (first natural, then autotuned)';
+      if (!real) toast('The real autotune isn\'t available in this browser, so the example may sound the same twice. Check Settings → Audio → Smooth pitch shifter.');
+    } catch (err) {
+      tuneDemo = null;
+      btn.disabled = false;
+      btn.textContent = '▶ Hear what autotune does';
+      toast(errText(err));
     }
   }
 
@@ -1636,6 +1823,7 @@
       settings: all.settings || {},
       customVoices: Array.isArray(all.customVoices) ? all.customVoices : [],
       sounds: list.map((x) => ({ ...x, ...(all[`sound:${x.id}`] || {}) })),
+      backgrounds: (Array.isArray(all.customBackgrounds) ? all.customBackgrounds : []).map((x) => ({ ...x, ...(all[`bgsound:${x.id}`] || {}) })),
     };
     const stamp = new Date().toISOString().slice(0, 10);
     download(`voice-changer-backup-${stamp}.json`, JSON.stringify(data));
@@ -1661,11 +1849,19 @@
       sets[`sound:${id}`] = { mime: String(x.mime || 'audio/wav').slice(0, 64), data: x.data };
       index.push({ id, name: String(x.name || 'Sound').slice(0, 40), volume: Number.isFinite(Number(x.volume)) ? Math.min(2, Math.max(0, Number(x.volume))) : 1, key: typeof x.key === 'string' ? x.key.slice(0, 32) : '' });
     }
+    const bgIndex = [];
+    for (const x of Array.isArray(data.backgrounds) ? data.backgrounds : []) {
+      if (!x || typeof x.data !== 'string' || !x.data) continue;
+      const id = typeof x.id === 'string' && /^custombg_[\w-]{1,64}$/.test(x.id) ? x.id : E.uid('custombg');
+      sets[`bgsound:${id}`] = { mime: String(x.mime || 'audio/wav').slice(0, 64), data: x.data };
+      bgIndex.push({ id, name: String(x.name || 'My background').slice(0, 32) });
+    }
     const old = await E.store.get(null);
-    await E.store.remove(Object.keys(old).filter((k) => k.startsWith('sound:') && !sets[k]));
+    await E.store.remove(Object.keys(old).filter((k) => (k.startsWith('sound:') || k.startsWith('bgsound:')) && !sets[k]));
     await E.store.set({
       ...sets,
       sounds: index,
+      customBackgrounds: bgIndex,
       customVoices: (Array.isArray(data.customVoices) ? data.customVoices : []).map((x) => E.normalizeVoice(x)),
       settings: { ...E.DEFAULT_SETTINGS, ...(data.settings && typeof data.settings === 'object' ? data.settings : {}) },
     });
@@ -1858,6 +2054,16 @@
     $('sfxAddAll').addEventListener('click', () => addSfx(E.SFX.map((x) => x.id)));
     $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !settings.micMuted }));
     $('testVoiceBtn').addEventListener('click', () => testVoice().catch((err) => toast(errText(err))));
+    $('tuneDemoBtn').addEventListener('click', playTuneDemo);
+    $('pbPick').addEventListener('click', () => $('pbFile').click());
+    $('pbFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; setPageBackground(f); });
+    $('pbRemove').addEventListener('click', removePageBackground);
+    for (const key of ['pageBackgroundDim', 'pageBackgroundBlur']) {
+      const input = $(key);
+      input.addEventListener('input', () => { settings[key] = Number(input.value); applyPageBackground(); });
+      input.addEventListener('change', () => E.updateSettings({ [key]: Number(input.value) }));
+    }
+    $('bgFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; addBackgroundFile(f); });
     $('compactBtn').addEventListener('click', () => E.updateSettings({ compactView: !settings.compactView }));
     for (const b of document.querySelectorAll('#themeSeg button')) b.addEventListener('click', () => E.updateSettings({ theme: b.dataset.theme }));
     $('randomVoiceBtn').addEventListener('click', randomVoice);
@@ -1878,6 +2084,7 @@
       settings = { ...E.DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       renderSettings();
       applyToEngine();
+      if (E.player && prev.musicToCall !== settings.musicToCall) E.player.render();
       if (prev.voiceId !== settings.voiceId || JSON.stringify(prev.pinnedVoices) !== JSON.stringify(settings.pinnedVoices)) renderVoices();
       else renderHero();
       if (live.running && ['micDeviceLabel', 'noiseSuppression', 'echoCancellation', 'autoGainControl'].some((k) => prev[k] !== settings[k])) {
@@ -1887,6 +2094,10 @@
       if (prev.smoothPitch !== settings.smoothPitch && live.running) { stop(); start(); } // switch pitch shifter
       if (prev.musicSource !== settings.musicSource || prev.musicDeviceLabel !== settings.musicDeviceLabel) syncMusic();
       renderDevices();
+    }
+    if (changes.customBackgrounds) {
+      customBackgrounds = changes.customBackgrounds.newValue || [];
+      renderBackgrounds();
     }
     if (changes.customVoices) {
       customVoices = changes.customVoices.newValue || [];
@@ -2090,7 +2301,8 @@
       e.preventDefault();
       depth = 0;
       document.body.classList.remove('dragging');
-      addSoundFiles(e.dataTransfer.files);
+      if (E.player && e.target.closest && e.target.closest('#sec-player')) E.player.addFiles(e.dataTransfer.files); // songs
+      else addSoundFiles(e.dataTransfer.files);
     });
 
     window.addEventListener('beforeunload', (e) => {
@@ -2130,6 +2342,7 @@
     settings = st.settings;
     customVoices = st.customVoices;
     sounds = st.sounds;
+    customBackgrounds = st.customBackgrounds;
     if (E.store.isExtension) $('websiteModeBox').hidden = false;
     bind();
     renderVoices();
@@ -2146,7 +2359,7 @@
   }
 
   // Exposed for automated tests only.
-  E.studio = { live, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings, openLibrary };
+  E.studio = { live, toast, settings: () => settings, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings, openLibrary };
 
   init();
 })();

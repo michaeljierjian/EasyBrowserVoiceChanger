@@ -14,7 +14,10 @@ Autotune snaps your voice to the nearest musical note. It's real autotune: it re
 - Try the **Hard Tune** voice (instant, robotic snap) or **Pop Star** (tuned, with a little echo).
 - Add it to any voice in the editor: **Autotune** sets the strength (100% = instant snap; lower = more natural), **Tune key** and **Tune scale** choose which notes it snaps to. **Chromatic** works with anything; pick a key and Major/Minor to match a song.
 - **Robot tune** (optional) adds a buzzy, synth-like layer on the same notes, shaped by your voice. Robo Singer uses it; the other voices don't.
-- While it's on, a readout under the voice name shows the note you sang and the note it snaps to.
+- While it's on, a readout under the voice name shows the note you sang, the note it snaps to, and how much of your voice it tuned.
+- **Hear what autotune does** (under the voice name) plays an example: a voice sliding up and down, then the same voice snapped onto notes. Use **Test my voice** to hear your own autotuned voice the way your friends do.
+
+![Autotune readout](https://raw.githubusercontent.com/michaeljierjian/EasyBrowserVoiceChanger/main/extension/studio/whatsnew/2.0.0-autotune.webp)
 - It works best when you sing or hum. Speech gets a fun, robotic wobble.
 - If autotune or pitch voices don't work in your browser, turn off **Settings → Audio → Smooth pitch shifter** to use the basic version.
 

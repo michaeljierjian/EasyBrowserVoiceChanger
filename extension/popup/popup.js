@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const studioUrl = api.runtime.getURL('studio/studio.html');
   let showAll = false;
-  let state = { settings: { ...E.DEFAULT_SETTINGS }, customVoices: [], sounds: [] };
+  let state = { settings: { ...E.DEFAULT_SETTINGS }, customVoices: [], sounds: [], customBackgrounds: [] };
 
   const button = (cls, text, onclick, title) => {
     const b = document.createElement('button');
@@ -27,7 +27,19 @@
 
     document.documentElement.dataset.theme = settings.theme || 'dark';
     document.documentElement.dataset.motion = settings.animations === false ? 'off' : 'on';
-    $('bgSelect').value = settings.backgroundId || 'none';
+    const bgSel = $('bgSelect');
+    const bgs = [...E.BACKGROUNDS, ...(state.customBackgrounds || [])];
+    if (bgSel.dataset.list !== bgs.map((b) => b.id).join('|')) {
+      bgSel.dataset.list = bgs.map((b) => b.id).join('|');
+      bgSel.textContent = '';
+      for (const b of bgs) {
+        const o = document.createElement('option');
+        o.value = b.id;
+        o.textContent = b.name;
+        bgSel.append(o);
+      }
+    }
+    bgSel.value = settings.backgroundId || 'none';
     $('muteBtn').classList.toggle('muted', !!settings.micMuted);
     $('muteBtn').textContent = settings.micMuted ? 'Unmute' : 'Mute';
 
@@ -97,12 +109,6 @@
   $('enabled').addEventListener('change', (e) => E.updateSettings({ enabled: e.target.checked }));
   $('websiteMode').addEventListener('change', (e) => E.updateSettings({ websiteMode: e.target.checked }));
   $('stopBtn').addEventListener('click', () => E.sendCommand({ type: 'stop' }));
-  for (const b of E.BACKGROUNDS) {
-    const o = document.createElement('option');
-    o.value = b.id;
-    o.textContent = b.name;
-    $('bgSelect').append(o);
-  }
   $('bgSelect').addEventListener('change', (e) => E.updateSettings({ backgroundId: e.target.value }));
   $('muteBtn').addEventListener('click', () => E.updateSettings({ micMuted: !state.settings.micMuted }));
   $('randomBtn').addEventListener('click', () => {
@@ -116,7 +122,7 @@
   });
 
   E.store.onChanged(async (changes) => {
-    if (changes.settings || changes.customVoices || changes.sounds) {
+    if (changes.settings || changes.customVoices || changes.sounds || changes.customBackgrounds) {
       state = await E.loadState();
       render();
     }

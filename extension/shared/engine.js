@@ -202,14 +202,36 @@
     const node = new AudioWorkletNode(ctx, 'ebvc-autotune', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit',
     });
+    let onNote = null;
+    const statsWaiting = [];
+    node.port.onmessage = (e) => {
+      const m = e.data || {};
+      if ('note' in m && onNote) onNote(m);
+      if (m.stats && statsWaiting.length) statsWaiting.shift()(m.stats);
+      if (m.pong && pongWaiting) { pongWaiting(true); pongWaiting = null; }
+    };
+    let pongWaiting = null;
     return {
       node,
       configure(v) {
         node.port.postMessage({ key: v.autotuneKey, scale: v.autotuneScale, strength: v.autotune, shift: v.pitch });
       },
       /** fn({note, heard}) is called with the note the autotune is snapping to (null = no clear pitch). */
-      onNote(fn) {
-        node.port.onmessage = (e) => { if (e.data && 'note' in e.data) fn(e.data); };
+      onNote(fn) { onNote = fn; },
+      /** Resolves true if the autotune answers (it's running), false after `ms`. */
+      ping(ms = 800) {
+        return new Promise((resolve) => {
+          const t = setTimeout(() => { pongWaiting = null; resolve(false); }, ms);
+          pongWaiting = (ok) => { clearTimeout(t); resolve(ok); };
+          node.port.postMessage({ ping: true });
+        });
+      },
+      stats() {
+        return new Promise((resolve) => {
+          statsWaiting.push(resolve);
+          node.port.postMessage({ stats: true });
+          setTimeout(() => { const i = statsWaiting.indexOf(resolve); if (i >= 0) { statsWaiting.splice(i, 1); resolve(null); } }, 400);
+        });
       },
       dispose() { node.disconnect(); },
     };
@@ -454,7 +476,12 @@
       output,
       usesWorklet: !!shifter.worklet,
       get usesAutotuner() { return tunerConnected; },
-      checkShifter: () => (shifter.ping ? shifter.ping() : Promise.resolve(true)),
+      /** How much of your voice came out autotuned since the last call: {loud, tuned} blocks, or null. */
+      autotuneStats: () => (tuner ? tuner.stats() : Promise.resolve(null)),
+      checkShifter: async () => {
+        const answers = await Promise.all([shifter.ping ? shifter.ping() : true, tuner ? tuner.ping() : true]);
+        return answers.every(Boolean);
+      },
       tuneStatus,
       get tuning() { return !!tuneTimer; },
       get voice() { return current; },
@@ -620,6 +647,8 @@
       this.voiceVol.connect(this.master);
       this.musicToCall = makeGain(ctx, 1); // "Send music to the call" (you can still hear it yourself)
       this.musicVol.connect(this.duck).connect(this.musicToCall).connect(this.master);
+      this.songIn = makeGain(ctx, 0.5 * MUSIC_LEVEL); // songs from the Studio's music player (you hear those directly)
+      this.songIn.connect(this.duck);
       this.soundVol.connect(this.master);
       this.bgVol.connect(this.master);
       this.master.connect(this.limiter).connect(this.dest);
@@ -629,7 +658,7 @@
       this.fxSend = makeGain(ctx, 1);
       this.monitor = makeGain(ctx, 0.8);
       this.voiceVol.connect(this.selfSend).connect(this.monitor);
-      this.duck.connect(this.fxSend);
+      this.musicVol.connect(this.fxSend);
       this.soundVol.connect(this.fxSend);
       this.bgVol.connect(this.fxSend);
       this.fxSend.connect(this.monitor);
@@ -696,13 +725,33 @@
       }
       this.bg = { id, src: null };
       const buffer = E.makeBackground ? E.makeBackground(this.ctx, id) : null;
-      if (!buffer) return;
+      if (buffer) {
+        this.startBackground(buffer, 1);
+        return;
+      }
+      // Your own background sound (uploaded in the Studio): load and decode it once.
+      if (!/^custombg_/.test(id || '')) return;
+      const key = `bg:${id}`;
+      let pending = E.cachedSound(this.ctx, key);
+      if (!pending && E.loadBackgroundData) {
+        pending = E.loadBackgroundData(id).then((data) => (data ? E.decodeSound(this.ctx, key, data) : null));
+      }
+      if (!pending) return;
+      pending
+        .then((buf) => {
+          // Uploaded files can be any loudness: bring them to the same quiet level as the built-in ones.
+          if (buf && this.bg.id === id && !this.bg.src) this.startBackground(buf, E.soundLevelGain(buf) * 0.58);
+        })
+        .catch(() => {});
+    }
+
+    startBackground(buffer, level) {
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
       const fade = makeGain(this.ctx, 0);
       src.connect(fade).connect(this.bgVol);
-      fade.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15);
+      fade.gain.setTargetAtTime(level, this.ctx.currentTime, 0.15);
       src.start(0, Math.random() * buffer.duration);
       this.bg.src = src;
     }
@@ -740,6 +789,7 @@
       if (voice) this.setVoice(voice);
       ramp(this.ctx, this.voiceVol.gain, s.micMuted ? 0 : s.voiceVolume);
       ramp(this.ctx, this.musicVol.gain, s.musicVolume * MUSIC_LEVEL);
+      ramp(this.ctx, this.songIn.gain, s.musicVolume * MUSIC_LEVEL);
       ramp(this.ctx, this.musicToCall.gain, s.musicToCall === false ? 0 : 1);
       ramp(this.ctx, this.soundVol.gain, s.soundVolume);
       ramp(this.ctx, this.soundMe.gain, s.soundVolume);
@@ -864,4 +914,63 @@
 
   E.Engine = Engine;
   E.createVoiceChain = createVoiceChain;
+
+  /**
+   * An autotune example you can listen to: a voice sliding smoothly up and down, first as it is,
+   * then through `voice`'s autotune. Returns { buffer, real } (real = the real autotune ran).
+   */
+  E.renderTuneDemo = async (voice, sampleRate = 48000) => {
+    const part = 3.4;
+    const render = async (v) => {
+      const ctx = new OfflineAudioContext(1, Math.ceil(sampleRate * part), sampleRate);
+      await E.loadPitchWorklet(ctx);
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(150, 0.15);
+      osc.frequency.exponentialRampToValueAtTime(300, 1.55);
+      osc.frequency.exponentialRampToValueAtTime(150, 2.95);
+      const vib = ctx.createOscillator(); // a touch of natural wobble
+      vib.frequency.value = 5.5;
+      const vibDepth = makeGain(ctx, 2.5);
+      vib.connect(vibDepth).connect(osc.frequency);
+      const env = makeGain(ctx, 0);
+      env.gain.setValueAtTime(0, 0.1);
+      env.gain.linearRampToValueAtTime(0.3, 0.2);
+      env.gain.setValueAtTime(0.3, 2.9);
+      env.gain.linearRampToValueAtTime(0, 3.05);
+      let last = osc;
+      for (const [f, q, g] of [[700, 4, 16], [1220, 5, 12], [2600, 6, 8]]) { // an "ah" vowel
+        const b = ctx.createBiquadFilter();
+        b.type = 'peaking';
+        b.frequency.value = f;
+        b.Q.value = q;
+        b.gain.value = g;
+        last.connect(b);
+        last = b;
+      }
+      const lp = ctx.createBiquadFilter();
+      lp.frequency.value = 4000;
+      const chain = createVoiceChain(ctx);
+      chain.set({ ...E.VOICE_DEFAULTS, ...v });
+      last.connect(lp).connect(env).connect(chain.input);
+      chain.output.connect(ctx.destination);
+      osc.start();
+      vib.start();
+      const real = chain.usesAutotuner;
+      const out = await ctx.startRendering();
+      chain.dispose();
+      return { data: out.getChannelData(0), real };
+    };
+    const plain = await render({});
+    const tuned = await render({ autotune: Math.max(0.6, voice.autotune || 1), autotuneKey: voice.autotuneKey || 0, autotuneScale: voice.autotuneScale || 0, tuneRobot: voice.tuneRobot || 0 });
+    const gap = Math.floor(sampleRate * 0.5);
+    const buffer = new AudioBuffer({ length: plain.data.length + gap + tuned.data.length, numberOfChannels: 1, sampleRate });
+    const d = buffer.getChannelData(0);
+    d.set(plain.data, 0);
+    d.set(tuned.data, plain.data.length + gap);
+    let peak = 0;
+    for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+    if (peak > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.7 / peak;
+    return { buffer, real: tuned.real };
+  };
 })();

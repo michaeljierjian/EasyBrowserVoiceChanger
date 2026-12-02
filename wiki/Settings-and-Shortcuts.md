@@ -37,9 +37,15 @@ Click a shortcut, then press the keys you want. Combos like Shift+V or Ctrl+1 wo
 - **Theme:** Dark (default), Light, or Match my system.
 - **Animations:** smooth transitions, glows and the live visualizer. Turned off automatically if your system asks for less motion.
 - **Compact view:** just voices and the soundboard, handy in a small window next to a game. The ⤡ button at the top of the voice changer switches it too.
+- **Background picture:** choose any image to put behind the voice changer. **Dim** covers it with the theme colour so text stays readable, and **Blur** softens it. It works with every theme and stays in this browser. **Remove** takes it away.
+
+![Your own background picture, dark and light](https://raw.githubusercontent.com/michaeljierjian/EasyBrowserVoiceChanger/main/extension/studio/whatsnew/2.0.0-picture.webp)
+
+## What's new
+**What's new** in the side menu shows the release notes for every version, with pictures. It shows a **New** badge after an update.
 
 ## Backup
-Your voices, sounds and settings are saved in your browser only.
+Your voices, sounds, backgrounds and settings are saved in your browser only. (Songs and your background picture are big files, so they stay out of backups.)
 - **Download a backup**: one file with everything.
 - **Restore a backup**: brings it all back (replaces what's there now).
 - **Reset settings**: settings and shortcuts back to how they started; keeps voices and sounds.

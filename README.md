@@ -2,33 +2,45 @@
 
 Sooooo, everything is claude, I just wanted a voice changer that was free and easy to use, if you can make it better please just fork it or make your own, I know nothing about code so don't even bother. 
 
-![Easy Browser Voice Changer: free voice changer, soundboard and music mixer for Discord and any game you play](social-preview.png)
+![Easy Browser Voice Changer: free voice changer, soundboard and music player for Discord and any game you play](social-preview.png)
 
-A free voice changer, soundboard and music mixer that runs in your browser. Use it in any game you play, in Discord, in calls or in any other app. No account, no sign-up, and your audio never leaves your computer.
+A free voice changer, soundboard and music player that runs in your browser. Use it in any game you play, in Discord, in calls or in any other app. No account, no sign-up, and your audio never leaves your computer.
 
-### ▶ [Open the voice changer](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html)  ·  [How to use](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/guide/guide.html)
+### ▶ [Open the voice changer](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/studio/studio.html)  ·  [How to use](https://michaeljierjian.github.io/EasyBrowserVoiceChanger/extension/guide/guide.html)  ·  [What's new](https://github.com/michaeljierjian/EasyBrowserVoiceChanger/releases/latest)
+
+**New in 2.0, the Ultimate Update:** a brand-new look, real studio-style autotune, a music player, your own background sounds and pictures, a voice library and a much more powerful soundboard. [See everything that's new →](https://github.com/michaeljierjian/EasyBrowserVoiceChanger/releases/latest)
+
+![The voice changer: "Now speaking" panel with a live visualizer, voices and soundboard](extension/studio/whatsnew/2.0.0-studio.webp)
+
+| Music player | Real autotune |
+|:---:|:---:|
+| ![Music player with a waveform you can click to jump around, skip buttons, shuffle and repeat](extension/studio/whatsnew/2.0.0-player.webp) | ![Autotune readout: the note you sang and the note it snaps to](extension/studio/whatsnew/2.0.0-autotune.webp) |
+| **Backgrounds (including your own)** | **Your own background picture (dark or light)** |
+| ![Background sounds: rain, thunderstorm, wind, ocean and your own](extension/studio/whatsnew/2.0.0-backgrounds.webp) | ![The voice changer with a custom background picture in the dark and light themes](extension/studio/whatsnew/2.0.0-picture.webp) |
 
 ---
 
 ## Features
 
 - **32 built-in voices**: Deep, Demon, Zombie, Chipmunk, Elf, Robot, Cyborg, Alien, Hard Tune, Choir, Radio, Walkie-talkie, Cave, Ghost, Underwater and more.
-- **Real autotune**: rebuilds your voice one vibration at a time, right on the nearest note (the same technique studio pitch correctors use), so it keeps your own tone and sounds properly autotuned. It goes from a natural polish to the hard, robotic pop-star snap. Pick a key and scale, add it to any voice, and optionally add a buzzy **Robot tune** layer.
+- **Real autotune**: rebuilds your voice one vibration at a time, right on the nearest note (the same technique studio pitch correctors use), so it keeps your own tone and sounds properly autotuned. It goes from a natural polish to the hard, robotic pop-star snap. Pick a key and scale, add it to any voice, and optionally add a buzzy **Robot tune** layer. Press **Hear what autotune does** to hear an example.
+- **Music player**: add your own songs and play them to yourself and your friends with a real player: play/pause, previous/next, skip back or forward 10 seconds (hold to keep going), click anywhere on the waveform to jump there, speed, shuffle, repeat and media keys.
 - **Make your own voices** with simple sliders (pitch, tone, robot, metallic, grit, wobble, echo, reverb), and share them with friends as a short code or a file.
 - **Voice library**: search and browse voices by category. Pin your favorites to the home screen, jump to a random voice, or give any voice its own key.
 - **Soundboard**: add audio files, video files (the sound is kept), YouTube clips, recordings of your mic, or 16 free built-in sounds. Trim each one, sort them into categories, and choose how each plays (start over, play on top, press again to stop, loop, or only you hear it). Loud and quiet sounds are evened out automatically.
-- **Backgrounds**: rain, thunderstorm, wind, ocean, radio static, café chatter, spaceship, campfire or underwater ambience under your voice.
+- **Backgrounds**: rain, thunderstorm, wind, ocean, radio static, café chatter, spaceship, campfire or underwater ambience under your voice, or loop **your own** sound.
 - **Mic controls**: mute button, "hold a key for the voice effect" (push-to-change), and "Test my voice" to hear yourself back.
 - **Music**: mix Spotify or any other music into your mic, and have it lower automatically while you talk.
 - **Works in any game you play**, plus Discord (app or website), OBS, Zoom, Meet, Teams and anything else that uses a mic.
 - **Works in Firefox, Chrome, Edge and Brave** on Linux, Windows and macOS.
-- **Sleek and lightweight**: a dark, animated design with a live voice visualizer (light theme and a compact view too), in plain JavaScript with no frameworks or dependencies.
+- **Sleek and lightweight**: a dark, animated design with a live voice visualizer (light theme, a compact view, and your own background picture too), in plain JavaScript with no frameworks or dependencies.
+- **What's new**: see the release notes, with pictures, right in the app.
 
 ## Two ways to use it
 
 | | **Website** (just open the link) | **Browser extension** |
 |---|:---:|:---:|
-| Voices, custom voices, soundboard, music | ✓ | ✓ |
+| Voices, custom voices, soundboard, music player, backgrounds | ✓ | ✓ |
 | Use your changed voice in Discord, games and other apps (with the free virtual mic) | ✓ | ✓ |
 | Changes your voice automatically on websites (Discord web, Meet, Zoom…) | | ✓ |
 | Add sounds from YouTube links | | ✓ |
@@ -104,7 +116,7 @@ The voice changer opens with a setup guide the first time.
 - **Mute mic** silences your voice while sounds, music and the background keep playing (also Shift+M, or the toolbar popup).
 - **Test my voice** records 4 seconds of your changed voice and plays it back to you, so you can hear it without headphones.
 - **Hold for voice effect** (Settings → Shortcuts): when set, the effect is only on while you hold that key.
-- **Background** plays an ambience quietly under your voice (everyone hears it), with its own volume.
+- **Background** plays an ambience quietly under your voice (everyone hears it), with its own volume. Pick **Your own…** to loop any sound file you like (big files become a 3-minute loop). Hover over it to remove it.
 - **Lower music while I talk** turns the music down whenever you speak.
 
 ### Soundboard
@@ -119,7 +131,14 @@ The voice changer opens with a setup guide the first time.
 - **Edit or remove:** hover over a sound and click **Edit** (rename, volume, shortcut key, trim) or **Remove**.
 - **Play:** click a sound, or press its shortcut key while the voice changer tab is focused. **Stop all** (or Esc) stops everything.
 
-### Music (Spotify)
+### Music player
+- Click **Add songs** in the **Music player** section (or drop music files onto it). MP3, WAV, OGG, M4A, FLAC and more work. Songs are kept in this browser.
+- **Play/pause**, **previous/next**, **back/forward 10 seconds** (hold the button to keep rewinding or fast-forwarding), click or drag on the **waveform** to jump anywhere (or use the arrow keys on it), plus **speed**, **shuffle**, **repeat** (whole playlist, one song, or off) and **volume**.
+- Drag songs in the playlist to reorder them, and hover over a song to remove it. Your keyboard's media keys work too.
+- You always hear the songs yourself. While the voice changer is on, they also go into the call: **Mix → Music** sets how loud, **Send music to the call** switches that off, and **Lower music while I talk** turns it down when you speak.
+- In website mode (extension), songs play through the voice changer page, not on other websites.
+
+### Music from another app (Spotify)
 - **Chrome, Edge or Brave:** set **Music** to **Share a tab…** and pick the Spotify Web Player tab, with "Share tab audio" ticked.
 - **Linux:** send Spotify to **VoiceChanger Music** with `bash setup-linux.sh spotify` (or with pavucontrol), then set **Music** to **VoiceChanger Music In**.
 - **Windows (any browser):** install VB-CABLE A+B and set Spotify's output to **CABLE-A Input** in Windows' Volume mixer. Then set **Music** to **CABLE-A Output**.
@@ -132,6 +151,11 @@ Turn on **Hear sounds & music** to hear it yourself, and turn off **Send music t
 - Press **Start** and turn on **Hear myself** to hear your changes live while you edit.
 - **Copy share code** gives you a short `EBVC1:…` code. Your friends paste it into **Import / share** to get the same voice.
 - **Export my voices** saves all your custom voices as a file you can back up or share.
+
+### Look and feel
+- **Settings → Appearance**: Dark, Light or Match my system, animations on or off, and compact view.
+- **Background picture**: choose any image to put behind the voice changer, then use **Dim** and **Blur** to keep everything easy to read. It works with every theme and stays in this browser.
+- **What's new** (side menu) shows the release notes with pictures. It shows a **New** badge after an update.
 
 ### Keyboard shortcuts
 See and change every shortcut in **Settings → Shortcuts** (the gear at the top). In the voice changer tab: Shift+V voice effect on/off, Shift+N / Shift+P next/previous voice, Shift+R random voice, Shift+M mute, Esc stop sounds, plus any keys you give your voices and sounds.
@@ -154,7 +178,7 @@ Change them in **Settings → Shortcuts** (Firefox), or at `chrome://extensions/
 
 Everything runs on your own computer. Your voice, sounds and settings are never uploaded anywhere. There are no accounts, no tracking and no ads.
 
-They're saved in your browser, so use **Settings → Backup** to download a backup or move everything to another computer.
+They're saved in your browser, so use **Settings → Backup** to download a backup or move everything to another computer. (Backups include your voices, sounds, backgrounds and settings. Songs and your background picture are big files, so they stay out of backups.)
 
 ## Troubleshooting
 
@@ -162,6 +186,7 @@ They're saved in your browser, so use **Settings → Backup** to download a back
 - **"Send to" only shows a few devices (Firefox):** press **Choose…** next to it. If the virtual mic still isn't listed, fully quit and reopen Firefox.
 - **I hear an echo of myself:** turn off **Hear myself**.
 - **Website mode does nothing:** reload the call page after installing the extension, and make sure Website mode is on. On Firefox, open the toolbar popup and click **Allow** if it asks.
+- **Autotune doesn't seem to do anything:** press **Hear what autotune does** under the voice name: you'll hear a sliding voice, then the same voice snapped onto notes. If both sound the same, turn off **Settings → Audio → Smooth pitch shifter**. While you're live, the readout shows how much of your voice it tuned. Your own voice also reaches your ears through your head, which hides the effect, so use **Test my voice** to hear yourself the way your friends do.
 - **A video won't add:** MP4 and WebM work best. Other formats may not be readable by the browser.
 - **Linux devices are missing:** run `bash setup-linux.sh status`.
 
@@ -175,13 +200,13 @@ This project is free (MIT license). Fork it and change anything you like.
 
 **How it works:**
 ```
-mic ─► pitch → robot → metallic → grit → tone → wobble → echo/reverb ─┐
-music ────────────────────────────────────────────────────────────────┼─► limiter ─► virtual mic / the website
-soundboard ───────────────────────────────────────────────────────────┘
+mic ─► autotune/pitch → robot → metallic → grit → tone → wobble → echo/reverb ─┐
+music + songs (lowered while you talk) ────────────────────────────────────────┤
+soundboard + background ───────────────────────────────────────────────────────┴─► limiter ─► virtual mic / the website
 ```
-- `extension/shared/engine.js` is the audio engine. It uses only built-in Web Audio nodes, so it's light, low-latency, and can run inside any website.
+- `extension/shared/engine.js` is the audio engine. It uses built-in Web Audio nodes plus a small AudioWorklet (`pitch-worklet.js`: the smooth pitch shifter and the PSOLA autotune), so it's light, low-latency, and can run inside any website.
 - `extension/content/hook.js` (website mode) swaps the mic a website asks for with the processed one. `youtube.js` is the YouTube Record bar.
-- `extension/studio/` is the main app, and `extension/popup/` is the toolbar popup. The same files are served as the website.
+- `extension/studio/` is the main app (`player.js` is the music player, `releases.js` the What's new notes), and `extension/popup/` is the toolbar popup. The same files are served as the website.
 - `linux/setup-linux.sh` creates the PipeWire virtual devices and the background helper.
 
 **Development:**
