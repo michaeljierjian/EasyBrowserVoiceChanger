@@ -198,9 +198,12 @@
   }
 
   /** Autotune processor (PSOLA, in the worklet): snaps every vibration of the voice onto the note. */
-  function createAutotuneNode(ctx) {
+  const tuneSettings = (v) => ({ key: v.autotuneKey, scale: v.autotuneScale, strength: v.autotune, shift: v.pitch });
+  /** The real autotune. `v` = the voice it starts with (so it's right from the very first sound). */
+  function createAutotuneNode(ctx, v) {
     const node = new AudioWorkletNode(ctx, 'ebvc-autotune', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit',
+      processorOptions: tuneSettings({ ...E.VOICE_DEFAULTS, ...(v || {}) }),
     });
     let onNote = null;
     const statsWaiting = [];
@@ -214,7 +217,7 @@
     return {
       node,
       configure(v) {
-        node.port.postMessage({ key: v.autotuneKey, scale: v.autotuneScale, strength: v.autotune, shift: v.pitch });
+        node.port.postMessage(tuneSettings(v));
       },
       /** fn({note, heard}) is called with the note the autotune is snapping to (null = no clear pitch). */
       onNote(fn) { onNote = fn; },
@@ -280,7 +283,16 @@
     shifter.output.connect(pitchWet).connect(pitchOut);
     pitchOut.connect(afterPitch);
     // Real autotune (when the smooth audio scripts are available): rebuilds the voice on the note.
-    const tuner = ctx.__ebvcPitchReady ? createAutotuneNode(ctx) : null;
+    // The real autotune is made the first time a voice needs it, already set up for that voice.
+    const canTune = !!ctx.__ebvcPitchReady;
+    let tuner = null;
+    const ensureTuner = (v) => {
+      if (!tuner && canTune) {
+        tuner = createAutotuneNode(ctx, v);
+        tuner.onNote(onTunerNote);
+      }
+      return tuner;
+    };
     const tuneWet = makeGain(ctx, 0);
     let tunerConnected = false;
 
@@ -439,7 +451,7 @@
         lastPitch = f;
         tuneStatus.shift = v.autotune > 0.005 ? st - v.pitch : 0;
         if (v.tuneRobot > 0.005) vocoder.setFrequency(target, 0.003); // perfectly steady, on the note
-        if (!tuner && v.autotune > 0.005 && (tuned.applied === null || Math.abs(st - tuned.applied) > 0.02)) {
+        if (!canTune && v.autotune > 0.005 && (tuned.applied === null || Math.abs(st - tuned.applied) > 0.02)) {
           tuned.applied = st;
           shifter.setSemitones(st, tc);
         }
@@ -450,17 +462,15 @@
         shifter.setSemitones(v.pitch, 0.06);
       }
     };
-    if (tuner) {
-      // Readout and Robot tune follow exactly the note the real autotune is singing on.
-      tuner.onNote(({ note, heard }) => {
-        const v = current;
-        if (!v || !tunerConnected || note === null || !Number.isFinite(heard)) return;
-        tuneStatus.heard = heard;
-        tuneStatus.note = note;
-        tuneStatus.at = ctx.currentTime;
-        tuneStatus.shift = v.autotune > 0.005 ? note - heard : 0;
-        if (v.tuneRobot > 0.005) vocoder.setFrequency(440 * Math.pow(2, (note - 69) / 12), 0.003);
-      });
+    // Readout and Robot tune follow exactly the note the real autotune is singing on.
+    function onTunerNote({ note, heard }) {
+      const v = current;
+      if (!v || !tunerConnected || note === null || !Number.isFinite(heard)) return;
+      tuneStatus.heard = heard;
+      tuneStatus.note = note;
+      tuneStatus.at = ctx.currentTime;
+      tuneStatus.shift = v.autotune > 0.005 ? note - heard : 0;
+      if (v.tuneRobot > 0.005) vocoder.setFrequency(440 * Math.pow(2, (note - 69) / 12), 0.003);
     }
     const setTuning = (on) => {
       if (on && !tuneTimer && realtime) tuneTimer = setInterval(tuneTick, 16);
@@ -479,7 +489,8 @@
       /** How much of your voice came out autotuned since the last call: {loud, tuned} blocks, or null. */
       autotuneStats: () => (tuner ? tuner.stats() : Promise.resolve(null)),
       checkShifter: async () => {
-        const answers = await Promise.all([shifter.ping ? shifter.ping() : true, tuner ? tuner.ping() : true]);
+        const t = ensureTuner(current || E.VOICE_DEFAULTS);
+        const answers = await Promise.all([shifter.ping ? shifter.ping() : true, t ? t.ping() : true]);
         return answers.every(Boolean);
       },
       tuneStatus,
@@ -491,10 +502,11 @@
 
         const tuning = v.autotune > 0.005 || v.tuneRobot > 0.005;
         const correcting = v.autotune > 0.005;
-        const useTuner = !!tuner && correcting; // the real autotune does the pitch work itself
+        const useTuner = canTune && correcting; // the real autotune does the pitch work itself
         const pitchOn = !useTuner && (Math.abs(v.pitch) >= 0.01 || correcting);
         if (!correcting || !lastPitch || useTuner) shifter.setSemitones(Math.abs(v.pitch) >= 0.01 ? v.pitch : 0);
         setTuning(tuning);
+        if (useTuner) ensureTuner(v);
         if (tuner) {
           if (useTuner) tuner.configure(v);
           if (useTuner && !tunerConnected) { input.connect(tuner.node); tuner.node.connect(tuneWet).connect(pitchOut); tunerConnected = true; }

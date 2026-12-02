@@ -11,8 +11,8 @@
 
 Autotune snaps your voice to the nearest musical note. It's real autotune: it rebuilds your voice one vibration at a time, right on the note (the same technique studio pitch correctors use). Your voice keeps its own tone, but the pitch comes out flat and perfectly on the note, with the classic jump between notes.
 
-- Try the **Hard Tune** voice (instant, robotic snap) or **Pop Star** (tuned, with a little echo).
-- Add it to any voice in the editor: **Autotune** sets the strength (100% = instant snap; lower = more natural), **Tune key** and **Tune scale** choose which notes it snaps to. **Chromatic** works with anything; pick a key and Major/Minor to match a song.
+- Try the **Hard Tune** voice (instant snap to a 5-note scale: the strongest, most obvious autotune) or **Pop Star** (tuned to a major scale, with a little echo).
+- Add it to any voice in the editor: **Autotune** sets the strength (100% = instant snap; lower = more natural), **Tune key** and **Tune scale** choose which notes it snaps to. Scales with fewer notes make bigger jumps, so the effect is easier to hear: **Pentatonic** (5 notes) is the strongest and is what Hard Tune uses, **Major**/**Minor** (7 notes, Pop Star uses Major) are in between, and **Chromatic** (all 12 notes) is the most subtle. Pick a key to match a song.
 - **Robot tune** (optional) adds a buzzy, synth-like layer on the same notes, shaped by your voice. Robo Singer uses it; the other voices don't.
 - While it's on, a readout under the voice name shows the note you sang, the note it snaps to, and how much of your voice it tuned.
 - **Hear what autotune does** (under the voice name) plays an example: a voice sliding up and down, then the same voice snapped onto notes. Use **Test my voice** to hear your own autotuned voice the way your friends do.

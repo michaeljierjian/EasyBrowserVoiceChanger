@@ -362,6 +362,29 @@ async function engineTests(page) {
     }
     return { real, tuned: on / (n || 1) };
   });
+  const scaleTest = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const notesOf = async (voice) => {
+      const { buffer } = await E.renderTuneDemo(voice);
+      const d = buffer.getChannelData(0); const sr = buffer.sampleRate; const x = d.subarray(Math.floor(sr * 3.9));
+      const classes = [];
+      for (let s = Math.floor(sr * 0.3); s + 2048 < Math.floor(sr * 2.9); s += 960) {
+        const w = x.subarray(s, s + 2048); let best = 0, lagB = 0;
+        for (let lag = 140; lag <= 340; lag++) { let a = 0; for (let k = 0; k < 2048 - lag; k++) a += w[k] * w[k + lag]; if (a > best) { best = a; lagB = lag; } }
+        if (lagB) classes.push(((Math.round(69 + 12 * Math.log2(sr / lagB / 440)) % 12) + 12) % 12);
+      }
+      return classes;
+    };
+    const penta = [0, 2, 4, 7, 9];
+    const inPenta = (cs) => cs.filter((c) => penta.includes(c)).length / (cs.length || 1);
+    const p = await notesOf({ autotune: 1, autotuneScale: 3 });
+    const c = await notesOf({ autotune: 1, autotuneScale: 0 });
+    const hard = E.BUILTIN_VOICES.find((v) => v.id === 'hardtune');
+    return { penta: inPenta(p), chromatic: inPenta(c), kinds: new Set(c).size, hardScale: hard.autotuneScale, names: E.SCALE_NAMES };
+  });
+  check('a scale setting takes effect right from the first sound (pentatonic: only its 5 notes)', scaleTest.penta > 0.9 && scaleTest.chromatic < 0.75 && scaleTest.kinds >= 9,
+    `pentatonic ${Math.round(scaleTest.penta * 100)}% on its notes, chromatic ${Math.round(scaleTest.chromatic * 100)}% (${scaleTest.kinds} different notes)`);
+  check('Hard Tune snaps to a scale with big jumps, so it\'s easy to hear', scaleTest.names[scaleTest.hardScale] === 'Pentatonic', scaleTest.names[scaleTest.hardScale]);
   check('real autotune works at any sample rate (96 kHz)', demo96.real && demo96.tuned > 0.7, `${Math.round(demo96.tuned * 100)}% on a note`);
   check('the autotune example: a sliding voice, then the same voice snapped onto notes', demo.real && demo.tuned > 0.7 && demo.plain < 0.5,
     `${Math.round(demo.plain * 100)}% → ${Math.round(demo.tuned * 100)}% on a note (real autotune: ${demo.real})`);
@@ -1038,8 +1061,8 @@ async function studioTests(browser, base, wav) {
   t1 = (await pstate()).time;
   check('arrow keys on the waveform skip 5 seconds', t1 - t0 > 4 && t1 - t0 < 6.5, `${t0.toFixed(1)} → ${t1.toFixed(1)}`);
   await page.click('#plPlay');
-  await page.waitForFunction(() => !window.EBVC.player.state.playing);
-  check('Pause pauses it', (await page.getAttribute('#plPlay', 'aria-label')) === 'Play');
+  await page.waitForFunction(() => !window.EBVC.player.state.playing && document.getElementById('plPlay').getAttribute('aria-label') === 'Play', null, { timeout: 4000 });
+  check('Pause pauses it', true);
   await page.click('#plNext');
   await page.waitForFunction(() => window.EBVC.player.state.index === 1 && window.EBVC.player.state.playing, null, { timeout: 5000 });
   check('Next plays the next song', true);

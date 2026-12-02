@@ -13,7 +13,7 @@
     { key: 'pitch', label: 'Pitch', group: 'Pitch', min: -12, max: 12, step: 0.5, def: 0, unit: 'st' },
     { key: 'autotune', label: 'Autotune', group: 'Pitch', min: 0, max: 1, step: 0.01, def: 0, unit: '%' },
     { key: 'autotuneKey', label: 'Tune key', group: 'Pitch', min: 0, max: 11, step: 1, def: 0, unit: 'note' },
-    { key: 'autotuneScale', label: 'Tune scale', group: 'Pitch', min: 0, max: 2, step: 1, def: 0, unit: 'scale' },
+    { key: 'autotuneScale', label: 'Tune scale', group: 'Pitch', min: 0, max: 3, step: 1, def: 0, unit: 'scale' },
     { key: 'tuneRobot', label: 'Robot tune', group: 'Pitch', min: 0, max: 1, step: 0.01, def: 0, unit: '%' },
 
     { key: 'bass', label: 'Bass', group: 'Tone', min: -15, max: 15, step: 0.5, def: 0, unit: 'dB' },
@@ -54,8 +54,9 @@
     v('robot', 'Robot', { robot: 0.8, robotFreq: 60, metal: 0.55 }),
     v('android', 'Android', { pitch: -2, robot: 0.5, robotFreq: 120, metal: 0.4, chorus: 0.3, highCut: 8000 }),
     v('alien', 'Alien', { pitch: 3, robot: 0.5, robotFreq: 300, chorus: 0.6, reverb: 0.2 }),
-    v('hardtune', 'Hard Tune', { autotune: 1, treble: 1 }),
-    v('popstar', 'Pop Star', { autotune: 0.85, autotuneScale: 1, treble: 2, echo: 0.15, echoTime: 0.18, echoFeedback: 0.2, reverb: 0.2, reverbSize: 2 }),
+    // Autotune voices snap to scales with few notes: the jumps are bigger, so the effect is easy to hear (even when talking).
+    v('hardtune', 'Hard Tune', { autotune: 1, autotuneScale: 3, treble: 1, reverb: 0.12, reverbSize: 1.5 }),
+    v('popstar', 'Pop Star', { autotune: 0.95, autotuneScale: 1, treble: 2, echo: 0.15, echoTime: 0.18, echoFeedback: 0.2, reverb: 0.2, reverbSize: 2 }),
     v('radio', 'Radio', { lowCut: 400, highCut: 3200, distortion: 0.25, gain: 2 }),
     v('phone', 'Telephone', { bass: -6, lowCut: 350, highCut: 3400, distortion: 0.1, gain: 2 }),
     v('walkie', 'Walkie-talkie', { lowCut: 600, highCut: 2800, distortion: 0.6, gain: 1 }),
@@ -72,8 +73,8 @@
     v('cyborg', 'Cyborg', { pitch: -1, robot: 0.35, robotFreq: 90, metal: 0.3, echo: 0.15, echoTime: 0.08, echoFeedback: 0.2 }),
     v('oldradio', 'Old Radio', { lowCut: 500, highCut: 2500, distortion: 0.4, chorus: 0.15, gain: 2 }),
     v('bathroom', 'Bathroom', { treble: 1, reverb: 0.4, reverbSize: 0.8 }),
-    v('choir', 'Choir', { autotune: 0.8, chorus: 1, reverb: 0.5, reverbSize: 4 }),
-    v('robosinger', 'Robo Singer', { autotune: 1, tuneRobot: 0.6, robot: 0.2, robotFreq: 100, metal: 0.2, reverb: 0.15 }),
+    v('choir', 'Choir', { autotune: 0.9, autotuneScale: 1, chorus: 1, reverb: 0.5, reverbSize: 4 }),
+    v('robosinger', 'Robo Singer', { autotune: 1, autotuneScale: 3, tuneRobot: 0.6, robot: 0.2, robotFreq: 100, metal: 0.2, reverb: 0.15 }),
   ];
 
   /** Voice library categories (built-in voices); custom voices get their own "My voices" group. */
@@ -179,8 +180,8 @@
 
   /* ---------- autotune helpers ---------- */
   E.NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-  E.SCALE_NAMES = ['Chromatic', 'Major', 'Minor'];
-  const SCALES = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+  E.SCALE_NAMES = ['Chromatic', 'Major', 'Minor', 'Pentatonic'];
+  const SCALES = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10], [0, 2, 4, 7, 9]];
 
   /** Frequency of the note in (key, scale) closest to f. */
   E.nearestNote = (f, key = 0, scale = 0) => {

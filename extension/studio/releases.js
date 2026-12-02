@@ -8,6 +8,18 @@
 
   E.RELEASES = [
     {
+      version: '2.0.1',
+      date: '2026-12-02',
+      title: 'Autotune you can actually hear',
+      more: [
+        'Hard Tune now snaps to a 5-note (pentatonic) scale at full strength, so your voice jumps between notes about 2.5 times further than before. That\'s the obvious, robotic autotune sound, even when you\'re just talking.',
+        'Pop Star is tuned harder (95%), and Choir and Robo Singer snap to scales too.',
+        'New "Pentatonic" choice for Tune scale in the voice editor. Fewer notes mean bigger jumps: Pentatonic is the strongest, Major and Minor are in between, and Chromatic is the most subtle.',
+        'Full-strength autotune switches notes a little sooner, for the classic warble between notes.',
+        'Autotune settings now apply from the very first sound, including in "Hear what autotune does".',
+      ],
+    },
+    {
       version: '2.0.0',
       date: '2026-12-02',
       title: 'The Ultimate Update',

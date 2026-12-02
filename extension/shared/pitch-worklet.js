@@ -133,12 +133,13 @@ registerProcessor('ebvc-pitch', EbvcPitchShifter);
  * pitch comes out perfectly on the note: flat, with clean jumps between notes.
  * Everything (pitch tracking, note choice, resynthesis) runs here in the audio thread.
  */
-const SCALES = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+const SCALES = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10], [0, 2, 4, 7, 9]];
 
 class EbvcAutotune extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
     const sr = sampleRate;
+    const start = (options && options.processorOptions) || {}; // settings known when it was created
     this.size = 1 << 16;
     this.mask = this.size - 1;
     this.inBuf = new Float32Array(this.size);
@@ -168,10 +169,10 @@ class EbvcAutotune extends AudioWorkletProcessor {
     this.reported = null; // last note told to the main thread
     this.reportAt = 0;
     // settings
-    this.key = 0;
-    this.scale = 0;
-    this.strength = 1; // 1 = instant snap (hard tune)
-    this.shift = 0; // extra pitch shift in semitones (the voice's own pitch setting)
+    this.key = Number.isFinite(start.key) ? start.key | 0 : 0;
+    this.scale = Number.isFinite(start.scale) ? start.scale | 0 : 0;
+    this.strength = Number.isFinite(start.strength) ? Math.min(1, Math.max(0, start.strength)) : 1; // 1 = instant snap (hard tune)
+    this.shift = Number.isFinite(start.shift) ? start.shift : 0; // extra pitch shift in semitones (the voice's own pitch setting)
     // YIN work buffers (decimated by D)
     this.W = 1024;
     this.dec = new Float32Array(this.W);
@@ -182,11 +183,13 @@ class EbvcAutotune extends AudioWorkletProcessor {
       if (Number.isFinite(m.scale)) this.scale = m.scale | 0;
       if (Number.isFinite(m.strength)) this.strength = Math.min(1, Math.max(0, m.strength));
       if (Number.isFinite(m.shift)) this.shift = m.shift;
+      if ('hyst' in m) this.hyst = Number.isFinite(m.hyst) ? m.hyst : null; // tests only
       if (m.ping) this.port.postMessage({ pong: true });
-      if (m.stats) { this.port.postMessage({ stats: { loud: this.statLoud, tuned: this.statTuned } }); this.statLoud = this.statTuned = 0; }
+      if (m.stats) { this.port.postMessage({ stats: { loud: this.statLoud, tuned: this.statTuned, changes: this.statChanges } }); this.statLoud = this.statTuned = this.statChanges = 0; }
     };
     this.statLoud = 0; // blocks with voice in them…
     this.statTuned = 0; // …and how many of those came out autotuned
+    this.statChanges = 0; // note changes
   }
 
   /** YIN pitch detection on the most recent audio (decimated by D). Returns period in samples, or 0. */
@@ -314,7 +317,12 @@ class EbvcAutotune extends AudioWorkletProcessor {
       if (d < bestD) { bestD = d; best = m; }
     }
     // Sticky: only move to a new note once clearly past the halfway point.
-    if (this.held === null || (best !== this.held && Math.abs(midi - this.held) > bestD + 0.15)) this.held = best;
+    // Hard tune (100%) flips sooner, which gives the classic "warble" between notes.
+    const hyst = Number.isFinite(this.hyst) ? this.hyst : this.strength >= 0.999 ? 0.06 : 0.15;
+    if (this.held === null || (best !== this.held && Math.abs(midi - this.held) > bestD + hyst)) {
+      if (this.held !== null) this.statChanges++;
+      this.held = best;
+    }
     const target = 440 * Math.pow(2, (this.held - 69) / 12);
     const full = target / f; // exactly on the note (includes the voice's own pitch shift)
     const natural = Math.pow(2, this.shift / 12);
