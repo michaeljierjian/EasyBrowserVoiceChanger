@@ -8,6 +8,15 @@
 
   E.RELEASES = [
     {
+      version: '2.0.3',
+      date: '2026-12-02',
+      title: 'Very noticeable autotune',
+      more: [
+        'New "Tune melody" setting in the voice editor: it stretches the natural ups and downs of your voice before snapping to notes, so even normal talking turns into big, sing-song jumps between notes.',
+        'Hard Tune and Robo Singer use it at 60%: your voice now moves 2.5 to 4 times further than in 2.0.1. Pop Star and Choir use 30%.',
+      ],
+    },
+    {
       version: '2.0.2',
       date: '2026-12-02',
       title: 'Download your recordings',

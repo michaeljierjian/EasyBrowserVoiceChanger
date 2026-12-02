@@ -384,6 +384,25 @@ async function engineTests(page) {
   });
   check('a scale setting takes effect right from the first sound (pentatonic: only its 5 notes)', scaleTest.penta > 0.9 && scaleTest.chromatic < 0.75 && scaleTest.kinds >= 9,
     `pentatonic ${Math.round(scaleTest.penta * 100)}% on its notes, chromatic ${Math.round(scaleTest.chromatic * 100)}% (${scaleTest.kinds} different notes)`);
+  const melodyTest = await page.evaluate(async () => {
+    const E = window.EBVC;
+    const topNote = async (voice) => {
+      const { buffer } = await E.renderTuneDemo(voice);
+      const d = buffer.getChannelData(0); const sr = buffer.sampleRate; const x = d.subarray(Math.floor(sr * 3.9));
+      let top = 0;
+      for (let s = Math.floor(sr * 0.3); s + 2048 < Math.floor(sr * 2.9); s += 960) {
+        const w = x.subarray(s, s + 2048); let best = 0, lagB = 0;
+        for (let lag = 60; lag <= 340; lag++) { let a = 0; for (let k = 0; k < 2048 - lag; k++) a += w[k] * w[k + lag]; if (a > best) { best = a; lagB = lag; } }
+        if (lagB) top = Math.max(top, Math.round(69 + 12 * Math.log2(sr / lagB / 440)));
+      }
+      return top;
+    };
+    const plain = await topNote({ autotune: 1, autotuneScale: 3 });
+    const melody = await topNote({ autotune: 1, autotuneScale: 3, tuneMelody: 1 });
+    return { plain, melody, hard: E.BUILTIN_VOICES.find((v) => v.id === 'hardtune').tuneMelody };
+  });
+  check('"Tune melody" stretches your voice\'s ups and downs into bigger jumps', melodyTest.melody - melodyTest.plain >= 3, `highest note ${melodyTest.plain} → ${melodyTest.melody} (MIDI)`);
+  check('…and Hard Tune uses it', melodyTest.hard >= 0.5);
   check('Hard Tune snaps to a scale with big jumps, so it\'s easy to hear', scaleTest.names[scaleTest.hardScale] === 'Pentatonic', scaleTest.names[scaleTest.hardScale]);
   check('real autotune works at any sample rate (96 kHz)', demo96.real && demo96.tuned > 0.7, `${Math.round(demo96.tuned * 100)}% on a note`);
   check('the autotune example: a sliding voice, then the same voice snapped onto notes', demo.real && demo.tuned > 0.7 && demo.plain < 0.5,

@@ -198,7 +198,7 @@
   }
 
   /** Autotune processor (PSOLA, in the worklet): snaps every vibration of the voice onto the note. */
-  const tuneSettings = (v) => ({ key: v.autotuneKey, scale: v.autotuneScale, strength: v.autotune, shift: v.pitch });
+  const tuneSettings = (v) => ({ key: v.autotuneKey, scale: v.autotuneScale, strength: v.autotune, shift: v.pitch, melody: v.tuneMelody || 0 });
   /** The real autotune. `v` = the voice it starts with (so it's right from the very first sound). */
   function createAutotuneNode(ctx, v) {
     const node = new AudioWorkletNode(ctx, 'ebvc-autotune', {
@@ -974,7 +974,7 @@
       return { data: out.getChannelData(0), real };
     };
     const plain = await render({});
-    const tuned = await render({ autotune: Math.max(0.6, voice.autotune || 1), autotuneKey: voice.autotuneKey || 0, autotuneScale: voice.autotuneScale || 0, tuneRobot: voice.tuneRobot || 0 });
+    const tuned = await render({ autotune: Math.max(0.6, voice.autotune || 1), autotuneKey: voice.autotuneKey || 0, autotuneScale: voice.autotuneScale || 0, tuneRobot: voice.tuneRobot || 0, tuneMelody: voice.tuneMelody || 0 });
     const gap = Math.floor(sampleRate * 0.5);
     const buffer = new AudioBuffer({ length: plain.data.length + gap + tuned.data.length, numberOfChannels: 1, sampleRate });
     const d = buffer.getChannelData(0);

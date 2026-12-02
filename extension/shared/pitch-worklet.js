@@ -173,6 +173,7 @@ class EbvcAutotune extends AudioWorkletProcessor {
     this.scale = Number.isFinite(start.scale) ? start.scale | 0 : 0;
     this.strength = Number.isFinite(start.strength) ? Math.min(1, Math.max(0, start.strength)) : 1; // 1 = instant snap (hard tune)
     this.shift = Number.isFinite(start.shift) ? start.shift : 0; // extra pitch shift in semitones (the voice's own pitch setting)
+    this.melody = Number.isFinite(start.melody) ? Math.min(1, Math.max(0, start.melody)) : 0; // Tune melody (0..1)
     // YIN work buffers (decimated by D)
     this.W = 1024;
     this.dec = new Float32Array(this.W);
@@ -183,6 +184,7 @@ class EbvcAutotune extends AudioWorkletProcessor {
       if (Number.isFinite(m.scale)) this.scale = m.scale | 0;
       if (Number.isFinite(m.strength)) this.strength = Math.min(1, Math.max(0, m.strength));
       if (Number.isFinite(m.shift)) this.shift = m.shift;
+      if (Number.isFinite(m.melody)) this.melody = Math.min(1, Math.max(0, m.melody));
       if ('hyst' in m) this.hyst = Number.isFinite(m.hyst) ? m.hyst : null; // tests only
       if (m.ping) this.port.postMessage({ pong: true });
       if (m.stats) { this.port.postMessage({ stats: { loud: this.statLoud, tuned: this.statTuned, changes: this.statChanges } }); this.statLoud = this.statTuned = this.statChanges = 0; }
@@ -306,8 +308,15 @@ class EbvcAutotune extends AudioWorkletProcessor {
   targetRatio(period) {
     const f = sampleRate / period;
     const sung = f * Math.pow(2, this.shift / 12);
-    const midi = 69 + 12 * Math.log2(sung / 440);
-    this.heard = midi;
+    const heard = 69 + 12 * Math.log2(sung / 440);
+    this.heard = heard;
+    // Tune melody: stretch how far your voice moves above and below its usual pitch (up to 2.5x),
+    // so talking turns into big, sing-song jumps between notes.
+    if (!Number.isFinite(this.center)) this.center = heard;
+    this.center += (heard - this.center) * 0.004; // your usual pitch (follows over about a second)
+    const midi = this.melody > 0.005
+      ? heard + Math.max(-3, Math.min(7, (heard - this.center) * this.melody * 1.5)) // deep dips sound muddy: go up more than down
+      : heard;
     const notes = SCALES[this.scale] || SCALES[0];
     let best = Math.round(midi);
     let bestD = Infinity;
