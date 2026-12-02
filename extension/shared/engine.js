@@ -597,7 +597,32 @@
     return new AC({ latencyHint: 'interactive' });
   };
 
-  /** One live voice changer: mic in, processed stream out (+ music, soundboard, monitor). */
+  /** How voice-like a short stretch of sound is (0..1): the strongest repeat at a voice's pitch (70-400 Hz). */
+  function voiceLike(dec, W, rate) {
+    let mean = 0;
+    for (let j = 0; j < W; j++) mean += dec[j];
+    mean /= W;
+    for (let j = 0; j < W; j++) dec[j] -= mean;
+    const lagMin = Math.floor(rate / 400);
+    const lagMax = Math.min(W >> 1, Math.ceil(rate / 70));
+    let best = 0;
+    for (let lag = lagMin; lag <= lagMax; lag++) {
+      let acc = 0;
+      let e1 = 0;
+      let e2 = 0;
+      for (let j = 0; j + lag < W; j++) {
+        const a = dec[j];
+        const b = dec[j + lag];
+        acc += a * b;
+        e1 += a * a;
+        e2 += b * b;
+      }
+      const r = e1 > 0 && e2 > 0 ? acc / Math.sqrt(e1 * e2) : 0;
+      if (r > best) best = r;
+    }
+    return best;
+  }
+
   // Songs are mastered much louder than a speaking voice: at 100% the music sits a bit under your voice.
   const MUSIC_LEVEL = 0.35;
 
@@ -660,6 +685,8 @@
       this.gate.connect(this.voiceVol);
       this.gateState = { on: false, open: true, level: -100, floor: -70, threshold: -45, lastVoice: 0 };
       this.gateTimer = 0;
+      this.gateNode = null; // the voice-detecting gate (audio worklet), when available
+      this.gateWired = false;
       this.voiceVol.connect(this.master);
       this.musicToCall = makeGain(ctx, 1); // "Send music to the call" (you can still hear it yourself)
       this.musicVol.connect(this.duck).connect(this.musicToCall).connect(this.master);
@@ -805,6 +832,43 @@
       const realtime = typeof OfflineAudioContext === 'undefined' || !(this.ctx instanceof OfflineAudioContext);
       const g = this.gateState;
       g.on = !!on;
+      const s = this.settings;
+      // Preferred: the gate in the audio worklet, which listens for a voice (not just loud sounds).
+      if (on && this.ctx.__ebvcPitchReady) {
+        if (!this.gateNode) {
+          try {
+            this.gateNode = new AudioWorkletNode(this.ctx, 'ebvc-gate', {
+              numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit',
+              processorOptions: { auto: s.voiceGateAuto !== false, threshold: Number(s.voiceGateThreshold ?? -45) },
+            });
+            this.gateNode.port.onmessage = (e) => { if (e.data && e.data.gate) Object.assign(g, e.data.gate); };
+          } catch (_) {
+            this.gateNode = null;
+          }
+        }
+        if (this.gateNode) {
+          this.gateNode.port.postMessage({ auto: s.voiceGateAuto !== false, threshold: Number(s.voiceGateThreshold ?? -45) });
+          if (!this.gateWired) {
+            this.gate.disconnect(this.voiceVol);
+            this.gate.connect(this.gateNode, 0, 0);
+            this.micIn.connect(this.gateNode, 0, 1);
+            this.gateNode.connect(this.voiceVol);
+            this.gateWired = true;
+          }
+          if (this.gateTimer) { clearInterval(this.gateTimer); this.gateTimer = 0; }
+          ramp(this.ctx, this.gate.gain, 1);
+          return;
+        }
+      }
+      if (this.gateWired) {
+        this.gate.disconnect(this.gateNode);
+        this.micIn.disconnect(this.gateNode);
+        this.gateNode.disconnect();
+        this.gate.connect(this.voiceVol);
+        this.gateWired = false;
+        g.open = true;
+      }
+      // Fallback (no worklets): a simpler gate on the main thread.
       if (on && !this.gateTimer && realtime) {
         const buf = new Float32Array(this.inMeter.fftSize);
         this.gateTimer = setInterval(() => {
@@ -820,8 +884,22 @@
           const s = this.settings;
           g.threshold = s.voiceGateAuto !== false ? Math.max(-65, g.floor + 12) : Number(s.voiceGateThreshold ?? -45);
           const now = this.ctx.currentTime;
-          if (db > g.threshold) g.lastVoice = now;
-          const open = now - g.lastVoice < 0.3; // stay open briefly between words
+          // Only a voice opens it: steady, repeating vibrations (taps and key clicks are noisy bursts that fade).
+          let periodic = 0;
+          if (db > g.threshold) {
+            const D = Math.max(1, Math.round(this.ctx.sampleRate / 16000));
+            const W = Math.floor(buf.length / D);
+            const dec = new Float32Array(W);
+            for (let j = 0; j < W; j++) { let v = 0; for (let k = 0; k < D; k++) v += buf[j * D + k]; dec[j] = v / D; }
+            periodic = voiceLike(dec, W, this.ctx.sampleRate / D);
+          }
+          const voiced = periodic > 0.6;
+          g.run = voiced ? (g.run || 0) + 1 : 0;
+          const fading = db < (g.prev2 ?? -200) - 1;
+          g.prev2 = g.prev1 ?? -200;
+          g.prev1 = db;
+          if ((g.run >= 3 && !fading) || (g.open && voiced)) g.lastVoice = now;
+          const open = now - g.lastVoice < 0.4; // stay open briefly between words
           if (open !== g.open) {
             g.open = open;
             this.gate.gain.cancelScheduledValues(now);

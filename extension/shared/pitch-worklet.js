@@ -462,3 +462,147 @@ class EbvcAutotune extends AudioWorkletProcessor {
 }
 
 registerProcessor('ebvc-autotune', EbvcAutotune);
+
+/*
+ * Voice activity gate ("Only send my voice while I talk"). Like Discord's, it listens for a *voice*,
+ * not just for loud sounds: a voice is made of steady, repeating vibrations (pitch), while taps, key
+ * clicks and bumps are short, noisy bursts. The mic opens only after a few hundredths of a second of
+ * voice-like sound, and a small look-ahead delay means the start of your words isn't cut off.
+ * Input 0: the voice to send. Input 1: the raw mic (what it listens to). Output: the gated voice.
+ */
+const GATE_LOOKAHEAD = 0.06; // seconds
+
+/** Shared voice detector (also used on the main thread when worklets aren't available). */
+function voiceLike(dec, W, rate) {
+  // Normalised autocorrelation peak in the pitch range of a voice (70-400 Hz).
+  let mean = 0;
+  for (let j = 0; j < W; j++) mean += dec[j];
+  mean /= W;
+  for (let j = 0; j < W; j++) dec[j] -= mean;
+  const lagMin = Math.floor(rate / 400);
+  const lagMax = Math.min(W >> 1, Math.ceil(rate / 70));
+  let best = 0;
+  for (let lag = lagMin; lag <= lagMax; lag++) {
+    let acc = 0;
+    let e1 = 0;
+    let e2 = 0;
+    for (let j = 0; j + lag < W; j++) {
+      const a = dec[j];
+      const b = dec[j + lag];
+      acc += a * b;
+      e1 += a * a;
+      e2 += b * b;
+    }
+    const r = e1 > 0 && e2 > 0 ? acc / Math.sqrt(e1 * e2) : 0;
+    if (r > best) best = r;
+  }
+  return best;
+}
+
+class EbvcGate extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const o = (options && options.processorOptions) || {};
+    this.auto = o.auto !== false;
+    this.manual = Number.isFinite(o.threshold) ? o.threshold : -45;
+    this.size = 1 << 14;
+    this.mask = this.size - 1;
+    this.vbuf = new Float32Array(this.size);
+    this.dbuf = new Float32Array(this.size);
+    this.n = 0;
+    this.delay = Math.round(sampleRate * GATE_LOOKAHEAD);
+    this.D = Math.max(1, Math.round(sampleRate / 16000)); // listen at ~16 kHz
+    this.W = 512; // ~32 ms
+    this.dec = new Float32Array(this.W);
+    this.hop = Math.round(sampleRate * 0.01);
+    this.untilAnalysis = this.hop;
+    this.floor = -70;
+    this.level = -100;
+    this.threshold = -45;
+    this.periodic = 0;
+    this.voicedRun = 0;
+    this.lastVoice = -1e12;
+    this.open = false;
+    this.gain = 0;
+    this.attack = 1 - Math.exp(-1 / (sampleRate * 0.004));
+    this.release = 1 - Math.exp(-1 / (sampleRate * 0.06));
+    this.untilReport = 0;
+    this.port.onmessage = (e) => {
+      const m = e.data || {};
+      if ('auto' in m) this.auto = m.auto !== false;
+      if (Number.isFinite(m.threshold)) this.manual = m.threshold;
+      if (m.ping) this.port.postMessage({ pong: true });
+    };
+  }
+
+  analyse() {
+    const { dbuf, mask, D, W, dec } = this;
+    const start = this.n - D * W;
+    let e = 0;
+    for (let j = 0; j < W; j++) {
+      let v = 0;
+      for (let k = 0; k < D; k++) v += dbuf[(start + D * j + k) & mask];
+      v /= D;
+      dec[j] = v;
+      e += v * v;
+    }
+    const db = 10 * Math.log10(e / W + 1e-12);
+    this.level = db;
+    // Level of just the last 10 ms (to tell a steady voice from a hit that dies away).
+    let es = 0;
+    const hopD = Math.floor(this.hop / D);
+    for (let j = W - hopD; j < W; j++) es += dec[j] * dec[j];
+    const dbShort = 10 * Math.log10(es / hopD + 1e-12);
+    // Background noise: follows quiet moments quickly, creeps up slowly (so talking doesn't count as noise).
+    if (db < this.floor) this.floor += (db - this.floor) * 0.3;
+    else this.floor += 0.015;
+    this.floor = Math.max(-90, Math.min(-25, this.floor));
+    this.threshold = this.auto ? Math.max(-65, this.floor + 9) : this.manual;
+    this.periodic = db > this.threshold ? voiceLike(dec, W, sampleRate / D) : 0;
+    const voiced = this.periodic > 0.6;
+    this.voicedRun = voiced ? this.voicedRun + 1 : 0;
+    this.runPeak = this.voicedRun <= 1 ? dbShort : Math.max(this.runPeak, dbShort);
+    // A voice holds steady; a knock on the desk rings for a moment but dies away straight after the hit.
+    const steady = dbShort > this.runPeak - 4;
+    // …and only ever fades after the hit, while a word starts by rising or holding.
+    const fading = dbShort < (this.prevShort2 ?? -200) - 1;
+    this.prevShort2 = this.prevShort1 ?? -200;
+    this.prevShort1 = dbShort;
+    // Open after 30 ms of steady voice; stay open a little while between words.
+    if ((this.voicedRun >= 3 && steady && !fading) || (this.open && voiced)) this.lastVoice = this.n;
+    this.open = this.n - this.lastVoice < sampleRate * 0.4;
+  }
+
+  process(inputs, outputs) {
+    const out = outputs[0] && outputs[0][0];
+    if (!out) return true;
+    const v = inputs[0] && inputs[0][0];
+    const d = (inputs[1] && inputs[1][0]) || v;
+    const { vbuf, dbuf, mask } = this;
+    const len = out.length;
+    for (let i = 0; i < len; i++) {
+      vbuf[(this.n + i) & mask] = v ? v[i] : 0;
+      dbuf[(this.n + i) & mask] = d ? d[i] : 0;
+    }
+    this.n += len;
+    this.untilAnalysis -= len;
+    if (this.untilAnalysis <= 0) {
+      this.untilAnalysis += this.hop;
+      this.analyse();
+    }
+    const target = this.open ? 1 : 0;
+    const base = this.n - len - this.delay;
+    for (let i = 0; i < len; i++) {
+      this.gain += (target - this.gain) * (target > this.gain ? this.attack : this.release);
+      out[i] = vbuf[(base + i) & mask] * this.gain;
+    }
+    this.untilReport -= len;
+    if (this.untilReport <= 0) {
+      this.untilReport = Math.round(sampleRate * 0.05);
+      this.port.postMessage({ gate: { level: this.level, threshold: this.threshold, open: this.open, floor: this.floor, periodic: this.periodic } });
+    }
+    return true;
+  }
+}
+
+registerProcessor('ebvc-gate', EbvcGate);

@@ -120,7 +120,7 @@ The voice changer opens with a setup guide the first time.
 - **Hold for voice effect** (Settings → Shortcuts): when set, the effect is only on while you hold that key.
 - **Background** plays an ambience quietly under your voice (everyone hears it), with its own volume. Pick **Your own…** to loop any sound file you like (big files become a 3-minute loop). Hover over it to remove it.
 - **Lower music while I talk** turns the music down whenever you speak.
-- **Only send my voice while I talk** (in Mix) keeps your mic silent until you speak, like Discord's voice activity, so typing, fans and breathing aren't heard. **Automatic** learns your background noise; switch it off to set **Sensitivity** yourself. The meter shows your mic level, and the marker is where your voice starts being sent. Use this instead of Discord's noise suppression.
+- **Only send my voice while I talk** (in Mix) keeps your mic silent until it hears your voice, like Discord's voice activity. It listens for an actual voice (not just loud sounds), so typing, desk taps, fans and breathing don't open it, and a tiny look-ahead (60 ms) keeps the start of your words. **Automatic** learns your background noise; switch it off to set **Sensitivity** yourself. The meter shows your mic level, and the marker is where your voice starts being sent. Use this instead of Discord's noise suppression.
 
 ### Soundboard
 - **Free sounds:** 16 classic sounds made for this app (air horn, ba-dum-tss, sad trombone, buzzer, drum roll, applause, crickets…). Preview and add any or all.

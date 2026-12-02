@@ -621,7 +621,8 @@ async function studioTests(browser, base, wav) {
   await cropPad.hover();
   await sleep(250);
   const shown = await actionsOpacity();
-  check('Edit/Remove stay hidden until you hover a sound', hidden === 0 && shown === 1, `opacity ${hidden} → ${shown}`);
+  const cover = shown === 1 ? '' : await cropPad.evaluate((p) => { const r = p.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return `${r.y.toFixed(0)}/${innerHeight} top element: ${e ? `${e.tagName}#${e.id}.${e.className}` : 'none'}`; });
+  check('Edit/Remove stay hidden until you hover a sound', hidden === 0 && shown === 1, `opacity ${hidden} → ${shown} ${cover}`);
   check('…and are labeled and easy to press when shown',
     (await editBtn.textContent()) === 'Edit' && (await removeBtn.textContent()) === 'Remove' && (await editBtn.boundingBox()).height >= 30);
   const voiceTools = page.locator('.voice:has(.name:text-is("Deep")) .voice-tools');
@@ -1086,37 +1087,42 @@ async function studioTests(browser, base, wav) {
   await page.locator('#sec-mix').scrollIntoViewIfNeeded();
   await page.click('label:has(#voiceGate)');
   await page.waitForSelector('#gateBox:not([hidden])');
-  // Controlled test: "talking" bursts with quiet room noise in between, fed into a voice changer.
+  // Controlled test: room noise, then talking, typing and desk taps, fed into a voice changer.
   const gateSeen = await page.evaluate(async () => {
-    const E = window.EBVC; const ctx = new AudioContext(); await ctx.resume();
-    const eng = new E.Engine(ctx);
-    const noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * 0.002; // room noise ≈ -59 dB
-    const noise = ctx.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true; noise.connect(eng.micIn); noise.start();
-    const osc = ctx.createOscillator(); osc.frequency.value = 180; const talk = ctx.createGain(); talk.gain.value = 0;
-    osc.connect(talk).connect(eng.micIn); osc.start();
-    const t0 = ctx.currentTime + 1.5; // let it learn the room first
-    for (let k = 0; k < 4; k++) { talk.gain.setValueAtTime(0.2, t0 + k * 1.2); talk.gain.setValueAtTime(0, t0 + k * 1.2 + 0.5); } // talk 0.5 s, quiet 0.7 s
-    const run = async (settings) => {
-      eng.apply({ ...E.DEFAULT_SETTINGS, ...settings }, E.VOICE_DEFAULTS);
-      const res = { talkOpen: 0, talkN: 0, quietOpen: 0, quietN: 0 };
-      while (ctx.currentTime < t0 + 4.6) {
-        await new Promise((r) => setTimeout(r, 20));
-        const t = ctx.currentTime - t0; if (t < 0) continue;
-        const ph = t % 1.2; const g = eng.gateState;
-        if (ph > 0.05 && ph < 0.45) { res.talkN++; if (g.open) res.talkOpen++; }
-        if (ph > 0.95 && ph < 1.15) { res.quietN++; if (g.open) res.quietOpen++; }
+    const E = window.EBVC; const ctx = new AudioContext(); await ctx.resume(); await E.loadPitchWorklet(ctx);
+    const eng = new E.Engine(ctx); const sr = ctx.sampleRate;
+    let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const total = sr * 9; const buf = ctx.createBuffer(1, total, sr); const x = buf.getChannelData(0);
+    for (let i = 0; i < total; i++) x[i] = (rnd() * 2 - 1) * 0.0015; // room noise
+    const voice = (a, secs) => { let ph = 0, y = 0; for (let i = 0; i < sr * secs; i++) { ph += 120 / sr; const saw = 2 * (ph % 1) - 1; y += (saw - y) * 0.15; x[a + i] += (y * 0.7 + saw * 0.3) * 0.08; } };
+    const click = (a) => { let lp = 0; for (let i = 0; i < sr * 0.05; i++) { const n = rnd() * 2 - 1; lp += (n - lp) * 0.6; x[a + i] += (n - lp) * 0.3 * Math.exp(-i / (sr * 0.012)); } };
+    const tap = (a) => { for (let i = 0; i < sr * 0.3; i++) { const t = i / sr; x[a + i] += 0.35 * Math.exp(-t / 0.06) * Math.sin(2 * Math.PI * 110 * t); } };
+    const phases = [['talk', 2, 2.6], ['quiet', 3.2, 3.5], ['typing', 3.6, 5.0], ['taps', 5.2, 6.8], ['talk', 7.0, 7.6]];
+    voice(2 * sr, 0.6); voice(7 * sr, 0.6);
+    for (let t = 3.6; t < 5; t += 0.1 + rnd() * 0.08) click(Math.floor(t * sr));
+    for (const t of [5.3, 5.9, 6.5]) tap(Math.floor(t * sr));
+    eng.apply({ ...E.DEFAULT_SETTINGS, voiceGate: true }, E.VOICE_DEFAULTS);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(eng.micIn);
+    const t0 = ctx.currentTime + 0.1; src.start(t0);
+    const res = {};
+    while (ctx.currentTime < t0 + 8) {
+      await new Promise((r) => setTimeout(r, 20));
+      const t = ctx.currentTime - t0;
+      for (const [name, a, b] of phases) {
+        if (t > a + 0.15 && t < b) { res[name] = res[name] || [0, 0]; res[name][1]++; if (eng.gateState.open) res[name][0]++; }
       }
-      return { talk: res.talkOpen / (res.talkN || 1), quiet: res.quietOpen / (res.quietN || 1), threshold: Math.round(eng.gateState.threshold), floor: Math.round(eng.gateState.floor) };
-    };
-    const auto = await run({ voiceGate: true });
+    }
+    const out = { worklet: eng.gateWired };
+    for (const k of Object.keys(res)) out[k] = Math.round((100 * res[k][0]) / res[k][1]);
     eng.dispose(); await ctx.close();
-    return auto;
+    return out;
   });
-  check('"Only send my voice while I talk" opens the mic when you speak and closes it in between (automatic)', gateSeen.talk > 0.9 && gateSeen.quiet < 0.1, JSON.stringify(gateSeen));
+  check('"Only send my voice while I talk" opens for your voice and closes when you stop', gateSeen.worklet && gateSeen.talk > 85 && gateSeen.quiet < 10, JSON.stringify(gateSeen));
+  check('…and ignores typing and desk taps (like Discord)', gateSeen.typing < 10 && gateSeen.taps < 10, `typing ${gateSeen.typing}% open, taps ${gateSeen.taps}% open`);
   check('…with a live level meter', (await page.textContent('#gateState')).length > 0 && (await page.getAttribute('#gateLevel', 'style') || '').includes('width'));
   await page.click('label.gate-auto');
-  await page.waitForFunction(async () => (await window.EBVC.loadState()).settings.voiceGateAuto === false);
-  check('switching off Automatic lets you set the sensitivity', !(await page.isDisabled('#voiceGateThreshold')));
+  await page.waitForFunction(() => !document.getElementById('voiceGateThreshold').disabled, null, { timeout: 4000 }).catch(() => {});
+  check('switching off Automatic lets you set the sensitivity', !(await page.isDisabled('#voiceGateThreshold')) && (await page.evaluate(async () => (await window.EBVC.loadState()).settings.voiceGateAuto)) === false);
   await page.evaluate(() => { const i = document.getElementById('voiceGateThreshold'); i.value = '-20'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); });
   await page.waitForFunction(() => window.EBVC.studio.live.engine.gateState.threshold === -20, null, { timeout: 3000 });
   check('…and the engine uses it', (await page.textContent('#voiceGateThreshold + output')) === '-20 dB');

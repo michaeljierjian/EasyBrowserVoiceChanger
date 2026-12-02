@@ -8,6 +8,16 @@
 
   E.RELEASES = [
     {
+      version: '2.0.7',
+      date: '2026-12-02',
+      title: 'Smarter voice activity',
+      more: [
+        '"Only send my voice while I talk" now listens for a voice, not just for loud sounds, like Discord does. Typing, desk taps and knocks no longer open your mic, even loud ones.',
+        'It hears the start of your words too: a tiny look-ahead (60 ms) means the first sound of a word isn\'t cut off.',
+        'It runs on the audio thread, so it keeps working even when the voice changer tab is in the background.',
+      ],
+    },
+    {
       version: '2.0.6',
       date: '2026-12-02',
       title: 'Only send my voice while I talk',

@@ -22,7 +22,7 @@ Use the **Volume** slider next to the cards to make it louder or quieter. The so
 Click **Your own…** and pick any sound file to loop under your voice: a rain recording, a game lobby, a song… Big files become a 3-minute loop, and every file is brought to the same quiet level as the built-in backgrounds. Hover over it and click the bin to remove it. Your own backgrounds work in website mode too, and they're included in backups.
 
 ## Only send my voice while I talk
-Turn on **Only send my voice while I talk** (in Mix) and your mic stays silent until you speak, like Discord's voice activity. Typing, fans and breathing aren't heard, and it works with every voice effect (and in website mode).
+Turn on **Only send my voice while I talk** (in Mix) and your mic stays silent until it hears your voice, like Discord's voice activity. It listens for an actual voice (steady, repeating vibrations), not just loud sounds, so typing, desk taps, knocks, fans and breathing don't open it. A tiny look-ahead (60 ms) keeps the start of your words. It works with every voice effect (and in website mode).
 - **Automatic** (on by default) learns your background noise and opens just above it.
 - Switch Automatic off to set **Sensitivity** yourself. The meter shows your mic level; your voice is sent when it passes the marker.
 - Use this instead of Discord's noise suppression, which can smooth away voice effects.
