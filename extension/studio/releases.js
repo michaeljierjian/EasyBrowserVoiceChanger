@@ -8,6 +8,17 @@
 
   E.RELEASES = [
     {
+      version: '2.0.4',
+      date: '2026-12-02',
+      title: 'Autotune for every voice',
+      more: [
+        'Tune melody now adapts to you. Most people talk in a steady, even pitch, which left almost nothing for autotune to change. Now a steady voice is stretched much more, so it still jumps between several notes.',
+        'Cleaner tuned pitch: the autotune follows the shape of each vibration of your voice, so the tuned notes stay steady even with a muffled or quiet mic.',
+        'Record now starts on "My microphone with the current voice effect", so recording a test of your autotuned voice just works.',
+        'The autotune readout shows how far off a note you really were.',
+      ],
+    },
+    {
       version: '2.0.3',
       date: '2026-12-02',
       title: 'Very noticeable autotune',

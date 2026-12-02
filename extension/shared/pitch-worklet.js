@@ -258,6 +258,33 @@ class EbvcAutotune extends AudioWorkletProcessor {
     return best;
   }
 
+  /**
+   * Where the next vibration starts: the spot about one period after `prev` whose waveform best
+   * matches the vibration at `prev`. Matching shapes (not just peaks) keeps every rebuilt vibration
+   * in step, so the tuned pitch stays clean even on muffled or breathy voices.
+   */
+  matchNear(prev, P) {
+    const { lpBuf, mask } = this;
+    const half = Math.floor(P / 2);
+    const range = Math.max(2, Math.floor(P * 0.2));
+    const guess = Math.round(prev + P);
+    const step = P > 200 ? 2 : 1;
+    let best = guess;
+    let bestV = -Infinity;
+    for (let c = guess - range; c <= guess + range; c++) {
+      let acc = 0;
+      let e = 0;
+      for (let j = -half; j < half; j += step) {
+        const b = lpBuf[(c + j) & mask];
+        acc += lpBuf[(prev + j) & mask] * b;
+        e += b * b;
+      }
+      const v = e > 0 ? acc / Math.sqrt(e) : -Infinity;
+      if (v > bestV) { bestV = v; best = c; }
+    }
+    return best;
+  }
+
   /** Find the vibrations (pitch marks) in the newly received audio. */
   trackMarks() {
     const P = this.period;
@@ -280,8 +307,8 @@ class EbvcAutotune extends AudioWorkletProcessor {
       this.marks.push({ pos, period: P });
       this.lastMark = pos;
     }
-    while (this.lastMark + P * 1.25 <= this.n) {
-      const pos = this.peakNear(this.lastMark + P, P * 0.25);
+    while (this.lastMark + P * 1.75 <= this.n) {
+      const pos = this.matchNear(this.lastMark, P);
       if (pos <= this.lastMark) break;
       this.marks.push({ pos, period: P });
       this.lastMark = pos;
@@ -310,12 +337,17 @@ class EbvcAutotune extends AudioWorkletProcessor {
     const sung = f * Math.pow(2, this.shift / 12);
     const heard = 69 + 12 * Math.log2(sung / 440);
     this.heard = heard;
-    // Tune melody: stretch how far your voice moves above and below its usual pitch (up to 2.5x),
-    // so talking turns into big, sing-song jumps between notes.
-    if (!Number.isFinite(this.center)) this.center = heard;
-    this.center += (heard - this.center) * 0.004; // your usual pitch (follows over about a second)
+    // Tune melody: stretch how far your voice moves above and below its usual pitch, so talking turns
+    // into big, sing-song jumps between notes. It adapts to you: a steady, even voice is stretched a lot
+    // more than a lively one, so everyone gets jumps of a few notes.
+    if (!Number.isFinite(this.center)) { this.center = heard; this.spread = 0.1; this.devS = 0; }
+    this.center += (heard - this.center) * 0.004; // your usual pitch (follows over a couple of seconds)
+    const dev = heard - this.center;
+    this.devS += (dev - this.devS) * 0.15; // smoothed, so tiny wobbles don't flick between notes
+    this.spread += (dev * dev - this.spread) * 0.006; // how much your pitch usually moves (learns in ~1.5 s)
+    const gain = Math.min(8, Math.max(2.5, 3 / Math.max(0.25, Math.sqrt(this.spread))));
     const midi = this.melody > 0.005
-      ? heard + Math.max(-3, Math.min(7, (heard - this.center) * this.melody * 1.5)) // deep dips sound muddy: go up more than down
+      ? heard + Math.max(-3, Math.min(7, this.devS * this.melody * (gain - 1))) // deep dips sound muddy: go up more than down
       : heard;
     const notes = SCALES[this.scale] || SCALES[0];
     let best = Math.round(midi);

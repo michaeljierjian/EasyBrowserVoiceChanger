@@ -403,6 +403,29 @@ async function engineTests(page) {
   });
   check('"Tune melody" stretches your voice\'s ups and downs into bigger jumps', melodyTest.melody - melodyTest.plain >= 3, `highest note ${melodyTest.plain} → ${melodyTest.melody} (MIDI)`);
   check('…and Hard Tune uses it', melodyTest.hard >= 0.5);
+  // A steady, even speaking voice (like most people's) must still jump between notes with Hard Tune.
+  const steady = await page.evaluate(async () => {
+    const E = window.EBVC; const sr = 48000;
+    const notes = async (voice) => {
+      const ctx = new OfflineAudioContext(1, sr * 6, sr); await E.loadPitchWorklet(ctx);
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 112;
+      const wob = ctx.createOscillator(); wob.frequency.value = 1.3; const wd = ctx.createGain(); wd.gain.value = 2.2; wob.connect(wd).connect(osc.frequency); // about ±0.35 semitones
+      const f1 = ctx.createBiquadFilter(); f1.type = 'lowpass'; f1.frequency.value = 900;
+      const g = ctx.createGain(); g.gain.value = 0.2;
+      const chain = E.createVoiceChain(ctx); chain.set({ ...E.VOICE_DEFAULTS, ...voice });
+      osc.connect(f1).connect(g).connect(chain.input); chain.output.connect(ctx.destination); osc.start(); wob.start();
+      const d = (await ctx.startRendering()).getChannelData(0); const seen = new Set();
+      for (let s = sr * 2; s + 4096 < d.length; s += 2400) {
+        const w = d.subarray(s, s + 4096); let best = 0, lagB = 0;
+        for (let lag = 240; lag <= 800; lag++) { let a = 0; for (let k = 0; k < 4096 - lag; k += 2) a += w[k] * w[k + lag]; if (a > best) { best = a; lagB = lag; } }
+        if (lagB) seen.add(Math.round(69 + 12 * Math.log2(sr / lagB / 440)));
+      }
+      return seen.size;
+    };
+    const hard = E.BUILTIN_VOICES.find((v) => v.id === 'hardtune');
+    return { plain: await notes({ autotune: 1 }), hard: await notes(hard) };
+  });
+  check('a steady speaking voice still jumps between several notes with Hard Tune', steady.hard >= 3 && steady.hard > steady.plain, `${steady.plain} note(s) without Tune melody → ${steady.hard} with Hard Tune`);
   check('Hard Tune snaps to a scale with big jumps, so it\'s easy to hear', scaleTest.names[scaleTest.hardScale] === 'Pentatonic', scaleTest.names[scaleTest.hardScale]);
   check('real autotune works at any sample rate (96 kHz)', demo96.real && demo96.tuned > 0.7, `${Math.round(demo96.tuned * 100)}% on a note`);
   check('the autotune example: a sliding voice, then the same voice snapped onto notes', demo.real && demo.tuned > 0.7 && demo.plain < 0.5,
@@ -925,6 +948,7 @@ async function studioTests(browser, base, wav) {
   const padsBeforeRec = await page.locator('.pad[data-id]').count();
   await page.click('#recordBtn');
   await page.waitForSelector('#recordDlg[open]');
+  check('Record uses your voice with the effect by default (so you can test autotune)', (await page.inputValue('#recordSource')) === 'fx');
   await page.click('#recordToggle');
   await page.waitForFunction(() => document.getElementById('recordLabel').textContent === 'Stop');
   await sleep(1500);

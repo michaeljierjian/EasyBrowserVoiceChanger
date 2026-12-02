@@ -879,7 +879,7 @@
     else if (!chain.tuning && !chain.usesAutotuner) box.textContent = `Autotune isn't running (${shifter})`;
     else if (!fresh) box.textContent = `Autotune: listening… sing or hum a note (${shifter}${pct})`;
     else {
-      const cents = Math.round((st.heard - st.note) * 100);
+      const cents = Math.round((st.heard - Math.round(st.heard)) * 100); // how far off a note you were
       const robot = v.tuneRobot > 0.005 ? ` · robot tune ${Math.round(v.tuneRobot * 100)}%` : '';
       box.textContent = `Autotune: you sang ${NOTE(st.heard)} (${cents > 0 ? '+' : ''}${cents}¢) → snapping to ${NOTE(st.note)}${robot} (${shifter}${pct})`;
     }
