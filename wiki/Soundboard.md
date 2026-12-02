@@ -4,7 +4,7 @@
 Click **Free sounds** for 16 classic soundboard sounds made for this app: air horn, ba-dum-tss, sad trombone, wrong buzzer, correct ding, drum roll, laser, boing, whoosh, applause, crickets, record scratch, countdown, victory fanfare, ka-ching and explosion. Press **Play** to preview, **Add** to put one on your soundboard, or **Add all**.
 
 ## Record
-Click **Record**, choose your normal voice or your voice with the current effect, and press **Start recording**. Press **Stop** when you're done (up to 60 seconds), then trim it.
+Click **Record**, choose your normal voice or your voice with the current effect, and press **Start recording**. Press **Stop** when you're done (up to 60 seconds), then trim it. Press **Download** to save it as a WAV file. Any saved sound can be downloaded later from its **Edit** window.
 
 ## Add sounds
 Drag audio files (mp3, wav, ogg, m4a, flac…) or **video files** (mp4, webm) onto the voice changer page, or click **Add sounds**. For videos, only the sound is kept. You can also add clips from YouTube (see [[Sounds from YouTube]]).

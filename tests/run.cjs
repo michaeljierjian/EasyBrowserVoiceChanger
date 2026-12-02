@@ -912,9 +912,20 @@ async function studioTests(browser, base, wav) {
   await page.click('#recordToggle');
   await page.waitForSelector('#trimDlg[open]', { timeout: 8000 });
   check('Record captures your mic and opens it in the trim window', (await page.textContent('#trimTitle')) === 'Add recorded sound');
+  const [recDl] = await Promise.all([page.waitForEvent('download'), page.click('#trimDownloadBtn')]);
+  const recPath = await recDl.path();
+  const recHead = fs.readFileSync(recPath).subarray(0, 12).toString('latin1');
+  check('your recording can be downloaded (as a WAV file)', recDl.suggestedFilename() === 'My recording.wav' && recHead.startsWith('RIFF') && recHead.endsWith('WAVE') && fs.statSync(recPath).size > 10000,
+    `${recDl.suggestedFilename()} ${fs.statSync(recPath).size} bytes`);
   await page.click('#trimSaveBtn');
   await page.waitForFunction((n) => document.querySelectorAll('.pad[data-id]').length === n + 1, padsBeforeRec);
   check('…then adds it to the soundboard', true);
+  const recId = await page.evaluate(() => [...document.querySelectorAll('.pad[data-id]')].pop().dataset.id);
+  await page.evaluate((id) => window.EBVC.studio.openSoundEditor(id), recId);
+  await page.waitForSelector('#soundDlg[open]');
+  const [sndDl] = await Promise.all([page.waitForEvent('download'), page.click('#downloadSoundBtn')]);
+  check('any saved sound can be downloaded from its Edit window', /\.wav$/.test(sndDl.suggestedFilename()) && fs.statSync(await sndDl.path()).size > 10000, sndDl.suggestedFilename());
+  await page.click('#soundDlg button[data-close]:has-text("Cancel")');
 
   // ---------- Free sound library ----------
   const sfx = await page.evaluate(async () => {

@@ -121,14 +121,14 @@ The voice changer opens with a setup guide the first time.
 
 ### Soundboard
 - **Free sounds:** 16 classic sounds made for this app (air horn, ba-dum-tss, sad trombone, buzzer, drum roll, applause, crickets…). Preview and add any or all.
-- **Record:** record your mic (with or without the voice effect), then trim it.
+- **Record:** record your mic (with or without the voice effect), then trim it. Press **Download** in the trim window to save it as a WAV file.
 - **Per-sound options** (hover → Edit): category, what happens when you press it while it's playing (start over, play another copy on top, or stop it), loop, and who hears it (everyone, or only you).
 - **Categories and search** appear above the soundboard once you have a few sounds.
 - **Even out sound volumes** (Settings → Audio, on by default) plays every sound at about the same loudness.
 - **Add sounds:** drag audio files (mp3, wav, ogg, m4a, flac…) or video files (mp4, webm…) onto the page, or click **Add sounds**.
 - **Trim:** every new sound opens in a trim window. Drag the handles on the waveform (or type start and end times) to keep just the part you want, and press **Play** to check it. Clips can be up to 60 seconds.
 - **From YouTube** (extension): click **From YouTube**, or just paste a YouTube link anywhere on the page. The video opens with a **Record** bar. Play to where your clip starts, press **Record**, then press **Stop** at the end. The clip comes back to the trim window, named after the video. It records the sound as it plays, so a 10-second clip takes 10 seconds.
-- **Edit or remove:** hover over a sound and click **Edit** (rename, volume, shortcut key, trim) or **Remove**.
+- **Edit or remove:** hover over a sound and click **Edit** (rename, volume, shortcut key, trim, download) or **Remove**.
 - **Play:** click a sound, or press its shortcut key while the voice changer tab is focused. **Stop all** (or Esc) stops everything.
 
 ### Music player

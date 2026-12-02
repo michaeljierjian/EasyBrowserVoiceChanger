@@ -8,6 +8,15 @@
 
   E.RELEASES = [
     {
+      version: '2.0.2',
+      date: '2026-12-02',
+      title: 'Download your recordings',
+      more: [
+        'Download any recording you make: press Download in the trim window to save the part you kept as a WAV file.',
+        'Download any soundboard sound too: hover over it, click Edit, then Download.',
+      ],
+    },
+    {
       version: '2.0.1',
       date: '2026-12-02',
       title: 'Autotune you can actually hear',

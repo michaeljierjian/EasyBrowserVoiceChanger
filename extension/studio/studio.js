@@ -99,8 +99,8 @@
 
   const currentVoice = () => E.findVoice(settings.voiceId, customVoices);
 
-  function download(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  function download(name, data, type = 'application/json') {
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
     const a = el('a', { href: url, download: name });
     document.body.append(a);
     a.click();
@@ -1950,6 +1950,25 @@
     }
   }
 
+  const fileName = (name) => String(name).replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || 'sound';
+  const EXT_OF = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/flac': 'flac', 'audio/aac': 'aac' };
+  /** Save a soundboard sound as a file. */
+  async function downloadSound(id) {
+    const s = sounds.find((x) => x.id === id);
+    const r = await E.store.get(`sound:${id}`);
+    const rec = r[`sound:${id}`];
+    if (!s || !rec) return toast('That sound is missing.');
+    const mime = String(rec.mime || 'audio/wav').split(';')[0];
+    const bytes = E.base64ToBuffer(rec.data);
+    if (mime === 'audio/mpeg' || mime === 'audio/wav' || mime === 'audio/x-wav') {
+      download(`${fileName(s.name)}.${EXT_OF[mime]}`, new Blob([bytes], { type: mime })); // already a file any player opens
+    } else {
+      const buffer = await decodeFile(bytes); // e.g. a WebM recording: save as WAV so every player can open it
+      download(`${fileName(s.name)}.wav`, encodeWav(buffer, 0, buffer.duration), 'audio/wav');
+    }
+    toast('Downloaded.');
+  }
+
   let recording = null; // { stop, done, timer, started, cleanup }
   function fmtShort(sec) {
     return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -2212,6 +2231,12 @@
     });
     $('soundVol').addEventListener('input', (e) => showValue(e.target));
     $('deleteSoundBtn').addEventListener('click', () => removeSound(editingSoundId));
+    $('downloadSoundBtn').addEventListener('click', () => downloadSound(editingSoundId).catch((err) => toast(errText(err))));
+    $('trimDownloadBtn').addEventListener('click', () => {
+      if (!trim) return;
+      download(`${fileName($('trimName').value || 'recording')}.wav`, encodeWav(trim.buffer, trim.start, trim.end), 'audio/wav');
+      toast('Downloaded.');
+    });
     $('previewSoundBtn').addEventListener('click', () => previewSound(editingSoundId));
     $('trimSoundBtn').addEventListener('click', () => trimExistingSound(editingSoundId));
     bindTrimmer();
@@ -2359,7 +2384,7 @@
   }
 
   // Exposed for automated tests only.
-  E.studio = { live, toast, settings: () => settings, start, stop, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings, openLibrary };
+  E.studio = { live, toast, settings: () => settings, start, stop, openSoundEditor, addSoundFiles, playSound, importVoices, shareCode, decodeFile, parseYouTube, openSettings, openLibrary };
 
   init();
 })();
